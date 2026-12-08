@@ -1,0 +1,16 @@
+# 依赖
+node_modules/
+
+# 构建产物
+dist/
+release/
+release-out/
+*.tsbuildinfo
+
+# 本地作品导出（不随仓库提交）
+exports/
+
+# 日志 / 系统文件
+*.log
+.DS_Store
+Thumbs.db
