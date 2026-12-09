@@ -10,6 +10,12 @@ stored locally — no backend required.
 > upload your own images/music, then export. It is designed for activity pages, notices, guides and
 > product intros built as "vertical pages + per-element entrance animations".
 
+## Download
+
+Windows x64 installer and portable builds are available in
+[Releases](https://github.com/cdhyyds/h5-Dooring-simplify/releases).
+The binaries are unsigned; if SmartScreen warns, choose "More info → Run anyway".
+
 ---
 
 ## 1. Getting started

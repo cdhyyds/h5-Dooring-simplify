@@ -8,6 +8,11 @@
 > 仓库里**不包含示例作品和素材**，首次启动是空白的：新建作品 → 上传自己的图片/音乐 → 导出。
 > 适合做活动页、通知页、招生指南、产品介绍这类"上下翻页 + 逐元素入场动画"的 H5。
 
+## 下载 / Download
+
+Windows x64 安装版与免安装便携版在 [Releases](https://github.com/cdhyyds/h5-Dooring-simplify/releases) 里下载。
+程序未签名，SmartScreen 提示时选择「更多信息 → 仍要运行」即可。
+
 ---
 
 ## 一、启动
