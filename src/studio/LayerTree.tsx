@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
 import { App, Button, Input, Tooltip } from "antd";
-import { CaretDownOutlined, CaretRightOutlined, GroupOutlined, UngroupOutlined } from "@ant-design/icons";
+import { AimOutlined, CaretDownOutlined, CaretRightOutlined, GroupOutlined, UngroupOutlined } from "@ant-design/icons";
 import type { Layer } from "../types";
 import { useEditor } from "../store";
 import { dropLayer, groupSelected, renameLayer, ungroupSelected, toggleLayerFlag } from "../actions";
+import { locateLayer } from "./viewEvents";
 
 const ICON: Record<string, string> = {
   text: "T",
@@ -83,6 +84,21 @@ export default function LayerTree() {
               onClick={() => ungroupSelected()}
             />
           </Tooltip>
+          <Tooltip title="定位当前选中的元素（画布滚动到它）">
+            <Button
+              size="small"
+              type="text"
+              icon={<AimOutlined />}
+              disabled={!selectedIds.length}
+              onClick={() => {
+                const id = selectedIds[0];
+                if (!id) return;
+                const row = document.querySelector(`.layer-item[data-layer-id="${id}"]`);
+                row?.scrollIntoView({ block: "nearest" });
+                locateLayer(id);
+              }}
+            />
+          </Tooltip>
         </span>
       </div>
 
@@ -94,6 +110,7 @@ export default function LayerTree() {
           return (
             <div
               key={layer.id}
+              data-layer-id={layer.id}
               className={`layer-item${active ? " active" : ""}${depth > 0 ? " nested-row" : ""}${
                 dragId === layer.id ? " dragging" : ""
               }${drop?.id === layer.id ? ` drop-${drop.pos}` : ""}`}
@@ -166,6 +183,17 @@ export default function LayerTree() {
                 {ICON[layer.type] || "•"}
               </span>
               <span className="name">{layer.name || layer.type}</span>
+              <button
+                style={{ background: "transparent", border: 0, cursor: "pointer", color: "#8f959e", padding: 0 }}
+                title="定位到画布"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  select([layer.id]);
+                  locateLayer(layer.id);
+                }}
+              >
+                <AimOutlined style={{ fontSize: 11 }} />
+              </button>
               <button
                 style={{ background: "transparent", border: 0, cursor: "pointer", color: "#8f959e" }}
                 onClick={(e) => {

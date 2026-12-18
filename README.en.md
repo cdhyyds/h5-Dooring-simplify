@@ -68,14 +68,17 @@ npm run dist:win        # package Windows installer + portable build into releas
 | Panel | Contents |
 |---|---|
 | **Pages** | Page thumbnails; add page / duplicate page / delete / move up-down; click to switch |
-| **Add** | Heading / subheading / body text; rectangle / circle / line (images are uploaded in the Assets panel) |
+| **Add** | Heading / subheading / body text; rectangle / circle / line; **shape presets** (rounded card / pill / badge / numbered dot / diamond / arrows); images are uploaded in the Assets panel |
 | **Assets** | Two libraries: **Work assets** (owned by the current work; upload, group into folders, delete — deletion checks canvas usage) and **General assets** (shared by all works; click to **copy one** into this work, a copy rather than a reference). Below them, the work's audio files can be set as background music or deleted |
 | **Fonts** | **Global**: built-in Heiti / Songti (system fonts covering all CJK characters) plus your imported fonts (ttf/otf/woff/woff2). Select text, then click a font to apply |
 
 ### Canvas
 
-- Click to select, `Shift` for multi-select, double-click text to **edit it in place**
+- Click to select, `Shift` for multi-select, double-click text to **edit it in place**; click the gray blank area outside the stage to deselect
 - Drag to move; 8 handles to resize (`Shift` keeps the aspect ratio)
+- **Rotate**: drag the circular rotation handle above the selection (`Shift` snaps to 15°), or enter an exact angle in the "Rotation" field; selection box, handles and resizing all follow the rotation
+- **Canvas zoom / pan (Photoshop-like)**: `Ctrl/Cmd/Alt + wheel` zooms around the cursor (0.25x–8x limit), `Ctrl + + / -` zoom, `Ctrl + 0` resets; hold `Space` and drag to pan; click the bottom percentage to reset
+- **Locate layer**: the crosshair button on a layer row scrolls the canvas to that element; the crosshair in the layer header locates the current selection
 - Hold `Shift` while dragging to lock one axis; snapping to other elements' left/center/right,
   top/middle/bottom and the canvas center line, with red guides
 - Align buttons in the properties panel: left / horizontal center / right / top / vertical center /
@@ -177,12 +180,15 @@ Two batch tools: **Apply to all on this page** and **Batch delay…** (start del
 | Delete | `Delete` / `Backspace` |
 | Nudge | arrow keys 1px (`Shift` 10px) |
 | Deselect / exit edit | `Esc` |
+| Canvas zoom in / out | `Ctrl + +` / `Ctrl + -` (or `Ctrl/Cmd/Alt + wheel`) |
+| Reset canvas zoom | `Ctrl + 0` (or click the bottom percentage / "Reset") |
+| Pan canvas | Hold `Space` and drag |
 
 ---
 
 ## 3. Export
 
-Three options in the export menu:
+Four options in the export menu:
 
 1. **Export ZIP** — for deployment:
 
@@ -202,7 +208,8 @@ Unzip and upload the folder to any static host (COS/OSS/Vercel/Nginx). You can a
 music button all work; the first click tries to play music).
 
 2. **Export single-file HTML** — images, fonts and music inlined; one file to share.
-3. **Export source JSON** — for backup/migration; "Import JSON" in the work list restores it.
+3. **Export long image** — stitches all pages vertically into one continuous PNG/JPG (static final frame, no animations). A preview dialog lets you adjust page gap (0 = seamless), 1x/2x scale and PNG/JPG format before exporting.
+4. **Export source JSON** — for backup/migration; "Import JSON" in the work list restores it.
 
 > **Assets are materialized on import**: images/audio referenced by the work are copied into the
 > importing work's own asset library, so the receiver can reuse, group, replace or delete them. They go

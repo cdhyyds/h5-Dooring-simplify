@@ -4,6 +4,7 @@ import {
   ArrowLeftOutlined,
   DownloadOutlined,
   EyeOutlined,
+  FileImageOutlined,
   FontSizeOutlined,
   FolderOpenOutlined,
   LayoutOutlined,
@@ -22,12 +23,14 @@ import { navigate } from "../App";
 import { useLocalAssetUrls } from "../studio/useLocalAssets";
 import Canvas from "../studio/Canvas";
 import Inspector from "../studio/Inspector";
+import LongImageModal from "../studio/LongImageModal";
 import { AddPanel, AssetsPanel, FontsPanel, PagesPanel } from "../studio/LeftPanels";
 import { animCssFor } from "../data/animations";
 import type { Layer, Work } from "../types";
 import { exportSingleHtml, exportWorkJson, exportWorkZip } from "../render/exportZip";
 import { getDesktop } from "../desktop";
 import { deleteSelected, duplicateSelected, groupSelected, ungroupSelected } from "../actions";
+import { resetView, zoomView } from "../studio/viewEvents";
 
 const RAIL: { key: LeftTab; label: string; icon: React.ReactNode }[] = [
   { key: "pages", label: "页面", icon: <LayoutOutlined /> },
@@ -54,7 +57,7 @@ export default function Studio({ id, page }: { id: string; page?: number }) {
   const setLeftOpen = useEditor((s) => s.setLeftOpen);
   const saving = useEditor((s) => s.saving);
   const zoom = useEditor((s) => s.zoom);
-  const setZoom = useEditor((s) => s.setZoom);
+  const fitScale = useEditor((s) => s.fitScale);
   const showGuides = useEditor((s) => s.showGuides);
   const toggleGuides = useEditor((s) => s.toggleGuides);
   const rename = useEditor((s) => s.rename);
@@ -62,6 +65,7 @@ export default function Studio({ id, page }: { id: string; page?: number }) {
   const pageIndex = useEditor((s) => s.pageIndex);
   const future = useEditor((s) => s.future.length);
   const [nameDraft, setNameDraft] = useState("");
+  const [longOpen, setLongOpen] = useState(false);
   const nameRef = useRef<HTMLInputElement>(null);
 
   const localUrls = useLocalAssetUrls(work);
@@ -297,9 +301,13 @@ export default function Studio({ id, page }: { id: string; page?: number }) {
             items: [
               { key: "zip", label: "导出 ZIP（html + assets）", icon: <DownloadOutlined /> },
               { key: "html", label: "导出单文件 HTML", icon: <DownloadOutlined /> },
+              { key: "long", label: "导出长图（全部页面）…", icon: <FileImageOutlined /> },
               { key: "json", label: "导出源数据 JSON", icon: <FolderOpenOutlined /> },
             ],
-            onClick: (e) => handleExport(e.key as any),
+            onClick: (e) => {
+              if (e.key === "long") setLongOpen(true);
+              else handleExport(e.key as any);
+            },
           }}
         >
           <Button type="primary" icon={<DownloadOutlined />}>
@@ -352,20 +360,30 @@ export default function Studio({ id, page }: { id: string; page?: number }) {
           第 <b>{pageIndex + 1}</b> / {work.pages.length} 页
         </span>
         <div style={{ flex: 1 }} />
-        <Button size="small" type="text" onClick={() => setZoom(zoom - 0.1)}>
+        <Button size="small" type="text" title="缩小（Ctrl + -）" onClick={() => zoomView(1 / 1.25)}>
           −
         </Button>
-        <span style={{ width: 42, textAlign: "center" }}>{Math.round(zoom * 100)}%</span>
-        <Button size="small" type="text" onClick={() => setZoom(zoom + 0.1)}>
+        <Button
+          size="small"
+          type="text"
+          title="点击复位到自适应大小（Ctrl + 0）"
+          style={{ minWidth: 48, padding: "0 4px" }}
+          onClick={() => resetView()}
+        >
+          {Math.round(zoom * fitScale * 100)}%
+        </Button>
+        <Button size="small" type="text" title="放大（Ctrl + +）" onClick={() => zoomView(1.25)}>
           +
         </Button>
-        <Button size="small" type="text" onClick={() => setZoom(1)}>
-          适应
+        <Button size="small" type="text" title="恢复自适应缩放与位置" onClick={() => resetView()}>
+          复位
         </Button>
         <Button size="small" type={showGuides ? "primary" : "text"} ghost={showGuides} onClick={toggleGuides}>
           参考线
         </Button>
       </div>
+
+      <LongImageModal open={longOpen} onClose={() => setLongOpen(false)} work={work} localUrls={localUrls} />
     </div>
   );
 }

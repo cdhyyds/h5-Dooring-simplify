@@ -388,6 +388,17 @@ function ElementProps({ layer, localUrls }: { layer: Layer; localUrls: Record<st
             }}
           />
         </div>
+        <Row label="旋转">
+          <InputNumber
+            size="small"
+            min={-360}
+            max={360}
+            step={1}
+            addonAfter="°"
+            value={Math.round(Number(layer.rotation) || 0)}
+            onChange={(v) => updateLayer(layer.id, { rotation: Number.isFinite(Number(v)) ? Number(v) : 0 })}
+          />
+        </Row>
         <Row label="层级">
           <InputNumber
             size="small"

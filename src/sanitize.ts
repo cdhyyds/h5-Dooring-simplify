@@ -9,6 +9,7 @@ import type {
   Easing,
   Layer,
   Page,
+  ShapeKind,
   TextProps,
   Work,
   WorkAsset,
@@ -27,6 +28,18 @@ export function cssIdent(v: unknown): string {
   if (!s) return "x";
   return /^[A-Za-z_-]/.test(s) ? s : "x" + s;
 }
+
+const SHAPE_KINDS = new Set<ShapeKind>([
+  "rect",
+  "circle",
+  "line",
+  "diamond",
+  "triangle",
+  "arrowDown",
+  "arrowUp",
+  "arrowLeft",
+  "arrowRight",
+]);
 
 export function clampNum(v: unknown, fallback: number, min: number, max: number): number {
   const n = typeof v === "number" ? v : Number(v);
@@ -266,6 +279,8 @@ function safeLayer(v: any, ids: IdBag, depth: number, budget: LayerBudget): Laye
     zIndex: Math.round(clampNum(v.zIndex, 1, -100000, 100000)),
     opacity: clampNum(v.opacity, 1, 0, 1),
   };
+  const rot = Math.round(clampNum(v.rotation, 0, -3600, 3600) * 10) / 10;
+  if (rot !== 0) layer.rotation = rot;
   if (v.locked === true) layer.locked = true;
   if (v.visible === false) layer.visible = false;
   const anim = safeAnimation(v.animation);
@@ -295,7 +310,7 @@ function safeLayer(v: any, ids: IdBag, depth: number, budget: LayerBudget): Laye
     };
   } else if (type === "shape") {
     const kind = v.shape?.kind;
-    const k = kind === "circle" || kind === "line" ? kind : "rect";
+    const k: ShapeKind = SHAPE_KINDS.has(kind) ? kind : "rect";
     layer.shape = {
       kind: k,
       fill: safeColor(v.shape?.fill, k === "line" ? "" : "rgba(37,99,235,0.16)", true),

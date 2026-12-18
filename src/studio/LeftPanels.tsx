@@ -13,7 +13,7 @@ import { runtimeAssetUrl } from "../assets";
 import { pageHtml } from "../render/html";
 import { allFonts, getFont } from "../data/fonts";
 import { importFontFile, deleteImportedFont } from "../fonts-boot";
-import { createShapeLayer, createTextLayer } from "../factory";
+import { createPresetShape, createShapeLayer, createTextLayer, SHAPE_PRESETS } from "../factory";
 import { addLayer, addPage, deletePage, duplicatePage, movePage, updateText } from "../actions";
 import { useLocalAssetUrls } from "./useLocalAssets";
 
@@ -147,6 +147,21 @@ export function AddPanel() {
         <button className="add-btn" onClick={() => addLayer(createShapeLayer("line", nextZIndex(page.layers)))}>
           线条
         </button>
+      </div>
+
+      <div className="st-prop-title" style={{ marginTop: 14 }}>
+        图形预设
+      </div>
+      <div className="add-grid">
+        {SHAPE_PRESETS.map((p) => (
+          <button
+            key={p.key}
+            className="add-btn"
+            onClick={() => addLayer(createPresetShape(p.key, work.canvas.width, nextZIndex(page.layers)))}
+          >
+            {p.label}
+          </button>
+        ))}
       </div>
     </div>
   );

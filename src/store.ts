@@ -156,6 +156,8 @@ interface EditorState {
   leftOpen: boolean;
   /** 1 = 自适应 */
   zoom: number;
+  /** 画布自适应缩放比例（Canvas 计算后同步，底部显示真实百分比） */
+  fitScale: number;
   showGuides: boolean;
   showLayers: boolean;
   saving: boolean;
@@ -182,6 +184,7 @@ interface EditorState {
   setLeftTab: (t: LeftTab) => void;
   setLeftOpen: (v: boolean) => void;
   setZoom: (z: number) => void;
+  setFitScale: (v: number) => void;
   toggleGuides: () => void;
   toggleLayers: () => void;
   rename: (name: string) => void;
@@ -212,6 +215,7 @@ export const useEditor = create<EditorState>((set, get) => ({
   leftTab: "pages",
   leftOpen: true,
   zoom: 1,
+  fitScale: 1,
   showGuides: true,
   showLayers: false,
   saving: false,
@@ -319,7 +323,11 @@ export const useEditor = create<EditorState>((set, get) => ({
   },
   setLeftTab: (t) => set({ leftTab: t, leftOpen: true }),
   setLeftOpen: (v) => set({ leftOpen: v }),
-  setZoom: (z) => set({ zoom: Math.max(0.2, Math.min(3, z)) }),
+  // 缩放范围有限制（相对自适应比例 0.25x ~ 8x），避免无限放大
+  setZoom: (z) => set({ zoom: Math.max(0.25, Math.min(8, Number.isFinite(z) ? z : 1)) }),
+  setFitScale: (v) => {
+    if (Math.abs(get().fitScale - v) > 0.0005) set({ fitScale: v });
+  },
   toggleGuides: () => set((s) => ({ showGuides: !s.showGuides })),
   toggleLayers: () => set((s) => ({ showLayers: !s.showLayers })),
   rename: (name) => {

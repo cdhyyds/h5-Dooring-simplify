@@ -259,8 +259,10 @@ export function addLayer(layer: Layer) {
     const W = w.canvas.width;
     const H = w.canvas.height;
     // 与已有元素重叠时，自动挪到最下方并水平居中，避免全部堆在一处
+    const coversCanvas = (l: Layer) => l.width >= W * 0.95 && l.height >= H * 0.95;
     const overlaps = page.layers.some(
       (l) =>
+        !coversCanvas(l) &&
         !(
           layer.x + layer.width <= l.x ||
           l.x + l.width <= layer.x ||

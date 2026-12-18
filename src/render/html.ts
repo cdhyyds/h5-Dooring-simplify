@@ -33,6 +33,24 @@ export function textStyleDecl(t: TextProps): string {
   ].join(";");
 }
 
+const SVG_SHAPES: Record<string, string> = {
+  diamond: "50,0 100,50 50,100 0,50",
+  triangle: "50,0 100,100 0,100",
+  arrowDown: "35,0 65,0 65,55 100,55 50,100 0,55 35,55",
+  arrowUp: "35,100 65,100 65,45 100,45 50,0 0,45 35,45",
+  arrowRight: "0,35 55,35 55,0 100,50 55,100 55,65 0,65",
+  arrowLeft: "100,35 45,35 45,0 0,50 45,100 45,65 100,65",
+};
+
+function shapeSvg(s: NonNullable<Layer["shape"]>): string {
+  const points = SVG_SHAPES[s.kind];
+  if (!points) return "";
+  const fill = safeColor(s.fill, "none", true) || "none";
+  const bw = clampNum(s.borderWidth, 0, 0, 100);
+  const stroke = bw > 0 ? safeColor(s.border, "none", true) || "none" : "none";
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none" style="width:100%;height:100%;display:block"><polygon points="${points}" fill="${fill}" stroke="${stroke}" stroke-width="${bw}" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+}
+
 export function shapeStyleDecl(s: Layer["shape"]): string {
   if (!s) return "";
   const bw = clampNum(s.borderWidth, 1, 0, 100);
@@ -66,6 +84,9 @@ function renderLayerContent(layer: Layer, opts: RenderOptions): string {
     return `<div class="mk-pic" style="${decls}"></div>`;
   }
   if (layer.type === "shape") {
+    if (layer.shape && SVG_SHAPES[layer.shape.kind]) {
+      return `<div class="mk-shape" style="width:100%;height:100%">${shapeSvg(layer.shape)}</div>`;
+    }
     return `<div class="mk-shape" style="${shapeStyleDecl(layer.shape)}"></div>`;
   }
   if (layer.type === "group" && layer.children?.length) {
@@ -76,8 +97,10 @@ function renderLayerContent(layer: Layer, opts: RenderOptions): string {
 
 export function renderLayer(layer: Layer, opts: RenderOptions): string {
   if (layer.visible === false) return "";
+  const rot = Number(layer.rotation) || 0;
+  const transform = `translate(${px(layer.x)},${px(layer.y)})${rot ? ` rotate(${Math.round(rot * 100) / 100}deg)` : ""}`;
   const box = [
-    `transform:translate(${px(layer.x)},${px(layer.y)})`,
+    `transform:${transform}`,
     `width:${px(layer.width)}`,
     `height:${px(layer.height)}`,
     `z-index:${layer.zIndex ?? 1}`,

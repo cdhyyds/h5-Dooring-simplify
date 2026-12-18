@@ -60,8 +60,19 @@ export interface ImageProps {
   lockAspect?: boolean;
 }
 
+export type ShapeKind =
+  | "rect"
+  | "circle"
+  | "line"
+  | "diamond"
+  | "triangle"
+  | "arrowDown"
+  | "arrowUp"
+  | "arrowLeft"
+  | "arrowRight";
+
 export interface ShapeProps {
-  kind: "rect" | "circle" | "line";
+  kind: ShapeKind;
   fill: string;
   border: string;
   borderWidth: number;
@@ -80,6 +91,8 @@ export interface Layer {
   height: number;
   zIndex: number;
   opacity: number;
+  /** 旋转角度（度，顺时针，绕元素中心） */
+  rotation?: number;
   locked?: boolean;
   visible?: boolean;
   animation?: Animation;

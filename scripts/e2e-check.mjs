@@ -181,7 +181,7 @@ await step("复制图层 / 调整层级 / 透明度 / 锁定", async () => {
 
 await step("图层显示/隐藏开关", async () => {
   const r = layerRow("E2E标题").first();
-  const eye = r.locator("button").nth(0);
+  const eye = r.locator('button[title="隐藏"], button[title="显示"]');
   await eye.click();
   let w = await saved(700);
   assert.equal(w.pages[0].layers.filter((l) => l.visible === false).length > 0, true, "应有一个隐藏图层");
