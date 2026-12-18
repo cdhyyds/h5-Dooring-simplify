@@ -239,7 +239,8 @@ A library shared by all works and **owned by none of them**. When a work needs a
 
 | Feature | Description |
 |---|---|
-| Upload | Images and audio can be uploaded |
+| Upload | Images and audio can be uploaded; when a folder is selected, uploads go straight into it |
+| Folders | Organize assets into folders: drag an asset onto a folder to move it, filter by folder, create/rename/delete folders (deleting a folder returns its assets to "Uncategorized"); first launch creates 6 default folders: Background / Decoration / Cards & QR / Illustration / Icon / Screenshot |
 | Image / audio | Browse by type, search by name, show size, preview audio |
 | Delete | General assets are stored once; deleting does not affect copies already in works |
 
@@ -264,7 +265,8 @@ Desktop workspace layout (`<data dir>` can be viewed/changed via "Data directory
 ├── fonts\<font-id>.woff             imported fonts (ttf/otf/woff/woff2 kept as-is)
 └── index\
     ├── studio.json                  workspace marker
-    └── global-assets.json           general asset index
+    ├── global-assets.json           general asset index
+    └── global-asset-folders.json    general asset folder index
 ```
 
 - On first launch the app automatically uses `Documents\H5动画工坊`: it reuses the folder if it exists

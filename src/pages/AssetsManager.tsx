@@ -8,9 +8,19 @@ import {
   SoundOutlined,
   UploadOutlined,
 } from "@ant-design/icons";
-import type { GlobalAsset } from "../types";
+import type { AssetFolder, GlobalAsset } from "../types";
 import { getAsset } from "../db";
-import { deleteGlobalAsset, ensureGlobalAssets, getGlobalAssets, uploadGlobalAsset } from "../assets-global";
+import {
+  createGlobalFolder,
+  deleteGlobalAsset,
+  deleteGlobalFolder,
+  ensureGlobalAssets,
+  getGlobalAssets,
+  getGlobalFolders,
+  moveGlobalAssetToFolder,
+  renameGlobalFolder,
+  uploadGlobalAsset,
+} from "../assets-global";
 import { navigate } from "../App";
 
 const fmtSize = (n?: number) => {
@@ -23,7 +33,10 @@ const fmtSize = (n?: number) => {
 export default function AssetsManager() {
   const { message, modal } = App.useApp();
   const [list, setList] = React.useState<GlobalAsset[] | null>(null);
+  const [folders, setFolders] = React.useState<AssetFolder[]>([]);
   const [tab, setTab] = React.useState<"image" | "audio">("image");
+  const [folder, setFolder] = React.useState<string>("all"); // all | none | folderId
+  const [dragging, setDragging] = React.useState<string | null>(null);
   const [q, setQ] = React.useState("");
   const [urls, setUrls] = React.useState<Record<string, string>>({});
   const [sizes, setSizes] = React.useState<Record<string, number>>({});
@@ -40,7 +53,7 @@ export default function AssetsManager() {
     setList(null);
     revokeUrls();
     await ensureGlobalAssets();
-    const l = await getGlobalAssets();
+    const [l, fs] = await Promise.all([getGlobalAssets(), getGlobalFolders()]);
     const map: Record<string, string> = {};
     const sz: Record<string, number> = {};
     for (const g of l) {
@@ -53,6 +66,7 @@ export default function AssetsManager() {
         map[g.id] = u;
       }
     }
+    setFolders(fs);
     setUrls(map);
     setSizes(sz);
     setList(l);
@@ -107,11 +121,88 @@ export default function AssetsManager() {
     });
   };
 
+  const newFolder = () => {
+    let name = "";
+    modal.confirm({
+      title: "新建通用素材夹",
+      icon: null,
+      content: (
+        <Input
+          placeholder="例如：背景 / 插画 / 图标 / 二维码"
+          onChange={(e) => (name = e.target.value)}
+          onPressEnter={() => {
+            // 回车由弹窗确定按钮处理
+          }}
+        />
+      ),
+      okText: "创建",
+      cancelText: "取消",
+      onOk: async () => {
+        const id = await createGlobalFolder(name);
+        await load();
+        setFolder(id);
+        message.success("已创建素材夹");
+      },
+    });
+  };
+
+  const editFolder = (f: AssetFolder) => {
+    let name = f.name;
+    let inst: ReturnType<typeof modal.confirm> | null = null;
+    inst = modal.confirm({
+      title: "通用素材夹设置",
+      icon: null,
+      content: (
+        <>
+          <Input defaultValue={f.name} onChange={(e) => (name = e.target.value)} />
+          <div style={{ marginTop: 8, fontSize: 12, color: "#8f959e" }}>
+            删除夹子后，里面的素材会回到「未分类」，素材本身不会被删除
+          </div>
+          <Button
+            danger
+            size="small"
+            style={{ marginTop: 8 }}
+            onClick={async () => {
+              await deleteGlobalFolder(f.id);
+              if (folder === f.id) setFolder("all");
+              inst?.destroy();
+              await load();
+              message.success("已删除素材夹，素材已回到未分类");
+            }}
+          >
+            删除这个夹子
+          </Button>
+        </>
+      ),
+      okText: "保存",
+      cancelText: "取消",
+      onOk: async () => {
+        await renameGlobalFolder(f.id, name);
+        await load();
+      },
+    });
+  };
+
+  const moveToFolder = async (assetId: string, folderId?: string) => {
+    await moveGlobalAssetToFolder(assetId, folderId);
+    const fname = folderId ? folders.find((f) => f.id === folderId)?.name : "未分类";
+    message.success(`已移到「${fname}」`);
+    await load();
+  };
+
   const keyword = q.trim().toLowerCase();
+  const folderOf = (g: GlobalAsset) =>
+    g.folderId && folders.some((f) => f.id === g.folderId) ? (g.folderId as string) : "";
+  const inFolder = (g: GlobalAsset) =>
+    folder === "all" ? true : folder === "none" ? !folderOf(g) : folderOf(g) === folder;
   const filtered = (list || []).filter(
-    (g) => g.kind === tab && (!keyword || g.name.toLowerCase().includes(keyword))
+    (g) =>
+      g.kind === tab &&
+      inFolder(g) &&
+      (!keyword || g.name.toLowerCase().includes(keyword))
   );
   const countOf = (k: "image" | "audio") => (list || []).filter((g) => g.kind === k).length;
+  const currentFolder = folder !== "all" && folder !== "none" ? folders.find((f) => f.id === folder) : null;
 
   return (
     <div className="am-page">
@@ -122,7 +213,7 @@ export default function AssetsManager() {
         <div className="am-head-main">
           <div className="am-title">通用素材管理</div>
           <div className="am-sub">
-            所有作品都可以从这里「复制一份」使用；作品自己的素材在各自作品的「素材」面板里管理。
+            所有作品都可以从这里「复制一份」使用；可以把素材拖到上方素材夹里分类。
           </div>
         </div>
         <div style={{ display: "flex", gap: 8 }}>
@@ -131,8 +222,8 @@ export default function AssetsManager() {
             accept="image/*,audio/*"
             beforeUpload={async (file) => {
               try {
-                await uploadGlobalAsset(file as File);
-                message.success("已加入通用素材");
+                await uploadGlobalAsset(file as File, currentFolder?.id);
+                message.success(currentFolder ? `已上传到「${currentFolder.name}」` : "已加入通用素材");
                 load();
               } catch (e: any) {
                 message.error(e?.message || "上传失败");
@@ -140,7 +231,9 @@ export default function AssetsManager() {
               return false;
             }}
           >
-            <Button icon={<UploadOutlined />}>上传素材</Button>
+            <Button icon={<UploadOutlined />}>
+              {currentFolder ? `上传到「${currentFolder.name}」` : "上传素材"}
+            </Button>
           </Upload>
         </div>
       </div>
@@ -163,21 +256,79 @@ export default function AssetsManager() {
         />
       </div>
 
+      <div className="asset-folders" style={{ marginTop: 10 }}>
+        <span className={`asset-folder${folder === "all" ? " active" : ""}`} onClick={() => setFolder("all")}>
+          全部
+        </span>
+        <span
+          className={`asset-folder${folder === "none" ? " active" : ""}${dragging ? " droppable" : ""}`}
+          onClick={() => setFolder("none")}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={(e) => {
+            e.preventDefault();
+            const id = e.dataTransfer.getData("text/global-asset-id");
+            if (id) moveToFolder(id, undefined);
+            setDragging(null);
+          }}
+        >
+          未分类
+        </span>
+        {folders.map((f) => (
+          <span
+            key={f.id}
+            className={`asset-folder${folder === f.id ? " active" : ""}${dragging ? " droppable" : ""}`}
+            onClick={() => setFolder(f.id)}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              const id = e.dataTransfer.getData("text/global-asset-id");
+              if (id) moveToFolder(id, f.id);
+              setDragging(null);
+            }}
+            onDoubleClick={() => editFolder(f)}
+            title="把素材拖到这里归类；双击可重命名/删除"
+          >
+            {f.name}
+          </span>
+        ))}
+        <span className="asset-folder add" onClick={newFolder} title="新建素材夹">
+          ＋新建
+        </span>
+      </div>
+
       {list === null ? (
         <div style={{ padding: 80, textAlign: "center" }}>
           <Spin />
         </div>
       ) : filtered.length === 0 ? (
         <Empty
-          description={keyword ? "没有匹配的素材" : tab === "image" ? "还没有图片，点右上角上传素材" : "还没有音频素材"}
+          description={
+            keyword
+              ? "没有匹配的素材"
+              : folder !== "all" && folder !== "none"
+              ? "这个素材夹还是空的，把素材拖进来即可"
+              : tab === "image"
+              ? "还没有图片，点右上角上传素材"
+              : "还没有音频素材"
+          }
           style={{ marginTop: 60 }}
         />
       ) : tab === "image" ? (
         <div className="am-grid">
           {filtered.map((g) => (
-            <div key={g.id} className="am-card">
+            <div
+              key={g.id}
+              className="am-card"
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.setData("text/global-asset-id", g.id);
+                setDragging(g.id);
+              }}
+              onDragEnd={() => setDragging(null)}
+              title="拖到上方素材夹可归类"
+            >
               <div className="am-thumb">
-                {urls[g.id] ? <img src={urls[g.id]} alt={g.name} /> : <div className="am-thumb-missing">文件缺失</div>}
+                {urls[g.id] ? <img src={urls[g.id]} alt={g.name} draggable={false} /> : <div className="am-thumb-missing">文件缺失</div>}
                 <button className="am-del" title="删除素材" onClick={() => askDelete(g)}>
                   <DeleteOutlined />
                 </button>
@@ -197,7 +348,17 @@ export default function AssetsManager() {
       ) : (
         <div className="am-list">
           {filtered.map((g) => (
-            <div key={g.id} className="am-row">
+            <div
+              key={g.id}
+              className="am-row"
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.setData("text/global-asset-id", g.id);
+                setDragging(g.id);
+              }}
+              onDragEnd={() => setDragging(null)}
+              title="拖到上方素材夹可归类"
+            >
               <div className="am-audio-icon">
                 <SoundOutlined />
               </div>

@@ -142,6 +142,8 @@ export interface GlobalAsset {
   name: string;
   mime: string;
   kind: "image" | "audio";
+  /** 所属通用素材夹 */
+  folderId?: string;
   createdAt: number;
 }
 

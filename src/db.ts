@@ -1,7 +1,7 @@
 // 存储层：桌面端写文件系统（工作区目录），浏览器里退回 IndexedDB
 // 两条实现共用同一组函数，业务代码不需要关心当前在哪跑。
 import { createStore, del, get, keys, set } from "idb-keyval";
-import type { GlobalAsset } from "./types";
+import type { AssetFolder, GlobalAsset } from "./types";
 import { getDesktop } from "./desktop";
 
 const store = createStore("h5-anim-studio", "kv");
@@ -10,6 +10,7 @@ const WORK_PREFIX = "work:";
 const ASSET_PREFIX = "asset:";
 const FONT_PREFIX = "font:";
 const GLOBAL_ASSETS_KEY = "global-assets";
+const GLOBAL_FOLDERS_KEY = "global-asset-folders";
 
 const desktop = getDesktop();
 const fsApi = () => desktop?.storage;
@@ -204,6 +205,32 @@ export async function writeGlobalAssets(list: GlobalAsset[]): Promise<void> {
     return;
   }
   await set(GLOBAL_ASSETS_KEY, list, store);
+}
+
+// ── 通用素材夹 ──────────────────────────────────────────────
+export async function readGlobalAssetFolders(): Promise<AssetFolder[] | null> {
+  if (fsApi()) {
+    await readyFs();
+    const text = await fsApi()!.readText("index/global-asset-folders.json");
+    if (!text) return null;
+    try {
+      const v = JSON.parse(text);
+      return Array.isArray(v) ? v : null;
+    } catch {
+      return null;
+    }
+  }
+  const v = await get<AssetFolder[]>(GLOBAL_FOLDERS_KEY, store);
+  return Array.isArray(v) ? v : null;
+}
+
+export async function writeGlobalAssetFolders(list: AssetFolder[]): Promise<void> {
+  if (fsApi()) {
+    await readyFs();
+    await fsApi()!.writeText("index/global-asset-folders.json", JSON.stringify(list, null, 1));
+    return;
+  }
+  await set(GLOBAL_FOLDERS_KEY, list, store);
 }
 
 // ── 字体（全局） ────────────────────────────────────────────
