@@ -1,7 +1,7 @@
 import type { AssetRef, Layer, Page, TextProps, Work } from "../types";
 import { animClass } from "../data/animations";
 import { fontStack } from "../data/fonts";
-import { clampNum, cssIdent, cssUrl, safeColor, sanitizeTextHtml } from "../sanitize";
+import { clampNum, cssIdent, cssUrl, parseLinearGradient, safeColor, safePaint, sanitizeTextHtml } from "../sanitize";
 
 export type ResolveAsset = (ref: AssetRef) => string;
 
@@ -22,12 +22,17 @@ const px = (n: number) => `${Math.round((Number(n) || 0) * 1000) / 1000}px`;
 
 export function textStyleDecl(t: TextProps): string {
   const ls = clampNum(t.letterSpacing, 0, -100, 100);
+  const paint = safePaint(t.color, "rgba(31,35,41,1)");
+  // 渐变文字：用背景裁切到字形实现，颜色保持透明
+  const colorDecl = parseLinearGradient(paint)
+    ? `background:${paint};-webkit-background-clip:text;background-clip:text;color:transparent;-webkit-text-fill-color:transparent`
+    : `color:${paint}`;
   return [
     `font-family:${fontStack(t.fontKey)}`,
     `font-size:${px(t.fontSize)}`,
     `line-height:${clampNum(t.lineHeight, 1, 0.5, 5)}`,
     `letter-spacing:${ls ? `${ls / 100}em` : "normal"}`,
-    `color:${safeColor(t.color, "rgba(31,35,41,1)")}`,
+    colorDecl,
     `text-align:${t.align === "center" || t.align === "right" || t.align === "justify" ? t.align : "left"}`,
     `font-weight:${t.weight === "bold" ? "bold" : "normal"}`,
   ].join(";");
@@ -42,20 +47,42 @@ const SVG_SHAPES: Record<string, string> = {
   arrowLeft: "100,35 45,35 45,0 0,50 45,100 45,65 100,65",
 };
 
-function shapeSvg(s: NonNullable<Layer["shape"]>): string {
+function shapeSvg(s: NonNullable<Layer["shape"]>, layerId: string): string {
   const points = SVG_SHAPES[s.kind];
   if (!points) return "";
-  const fill = safeColor(s.fill, "none", true) || "none";
+  const paint = safePaint(s.fill, "none", true);
+  const grad = parseLinearGradient(paint);
   const bw = clampNum(s.borderWidth, 0, 0, 100);
   const stroke = bw > 0 ? safeColor(s.border, "none", true) || "none" : "none";
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none" style="width:100%;height:100%;display:block"><polygon points="${points}" fill="${fill}" stroke="${stroke}" stroke-width="${bw}" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
+  let fill = "none";
+  let defs = "";
+  if (grad) {
+    const gid = `g_${cssIdent(layerId)}`;
+    const rad = (grad.angle * Math.PI) / 180;
+    // SVG 的 y 轴朝下；CSS 0deg 朝上
+    const dx = Math.sin(rad);
+    const dy = -Math.cos(rad);
+    const len = Math.abs(100 * dx) + Math.abs(100 * dy);
+    const x1 = 50 - (dx * len) / 2;
+    const y1 = 50 - (dy * len) / 2;
+    const x2 = 50 + (dx * len) / 2;
+    const y2 = 50 + (dy * len) / 2;
+    const stops = grad.stops
+      .map((st) => `<stop offset="${Math.max(0, Math.min(100, st.pos))}%" stop-color="${esc(st.color)}"/>`)
+      .join("");
+    defs = `<defs><linearGradient id="${gid}" gradientUnits="userSpaceOnUse" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">${stops}</linearGradient></defs>`;
+    fill = `url(#${gid})`;
+  } else {
+    fill = safeColor(paint, "none", true) || "none";
+  }
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" preserveAspectRatio="none" style="width:100%;height:100%;display:block">${defs}<polygon points="${points}" fill="${fill}" stroke="${stroke}" stroke-width="${bw}" stroke-linejoin="round" vector-effect="non-scaling-stroke"/></svg>`;
 }
 
 export function shapeStyleDecl(s: Layer["shape"]): string {
   if (!s) return "";
   const bw = clampNum(s.borderWidth, 1, 0, 100);
   const radius = clampNum(s.radius, 0, 0, 100000);
-  const fill = safeColor(s.fill, "rgba(37,99,235,0.16)", true);
+  const fill = safePaint(s.fill, "rgba(37,99,235,0.16)", true);
   const border = safeColor(s.border, "rgba(37,99,235,1)");
   if (s.kind === "circle") {
     return `background:${fill};border:${bw}px solid ${border};border-radius:50%;`;
@@ -85,7 +112,7 @@ function renderLayerContent(layer: Layer, opts: RenderOptions): string {
   }
   if (layer.type === "shape") {
     if (layer.shape && SVG_SHAPES[layer.shape.kind]) {
-      return `<div class="mk-shape" style="width:100%;height:100%">${shapeSvg(layer.shape)}</div>`;
+      return `<div class="mk-shape" style="width:100%;height:100%">${shapeSvg(layer.shape, layer.id)}</div>`;
     }
     return `<div class="mk-shape" style="${shapeStyleDecl(layer.shape)}"></div>`;
   }
@@ -120,7 +147,7 @@ export function renderLayer(layer: Layer, opts: RenderOptions): string {
 }
 
 export function renderPage(page: Page, opts: RenderOptions & { width: number; height: number; index?: number }): string {
-  const bg = safeColor(page.background?.color, "#ffffff");
+  const bg = safePaint(page.background?.color, "#ffffff");
   const bgImg = page.background?.image ? cssUrl(opts.resolveAsset(page.background.image)) : "";
   const style = [
     `width:${px(opts.width)}`,

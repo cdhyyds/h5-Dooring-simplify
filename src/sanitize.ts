@@ -57,6 +57,82 @@ export function safeColor(v: unknown, fallback: string, allowEmpty = false): str
   return COLOR_RE.test(s) ? s : fallback;
 }
 
+export interface GradientStop {
+  color: string;
+  pos: number;
+}
+export interface ParsedGradient {
+  angle: number;
+  stops: GradientStop[];
+}
+
+/** 按顶层逗号切分（不切 rgb(...) 里的逗号） */
+function splitTopLevelCommas(s: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let start = 0;
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i];
+    if (ch === "(") depth++;
+    else if (ch === ")") depth = Math.max(0, depth - 1);
+    else if (ch === "," && depth === 0) {
+      out.push(s.slice(start, i));
+      start = i + 1;
+    }
+  }
+  out.push(s.slice(start));
+  return out;
+}
+
+const GRADIENT_RE = /^linear-gradient\(\s*(-?(?:\d+\.?\d*|\.\d+))deg\s*,\s*(.+)\)$/i;
+
+/** 解析我们约定的线性渐变：linear-gradient(<角度>deg, <颜色> <位置>%, ...)，非法返回 null */
+export function parseLinearGradient(v: unknown): ParsedGradient | null {
+  const s = String(v ?? "").trim();
+  const m = GRADIENT_RE.exec(s);
+  if (!m) return null;
+  const angle = Math.round(clampNum(m[1], 180, -360, 360) * 10) / 10;
+  const parts = splitTopLevelCommas(m[2]).map((x) => x.trim()).filter(Boolean);
+  if (parts.length < 2 || parts.length > 8) return null;
+  const stops: { color: string; pos: number | null }[] = [];
+  for (const part of parts) {
+    let colorPart = part;
+    let pos: number | null = null;
+    const pm = /^(.*?)\s+(-?(?:\d+\.?\d*|\.\d+))%\s*$/.exec(part);
+    if (pm) {
+      colorPart = pm[1].trim();
+      pos = clampNum(pm[2], 0, -1000, 1000);
+    }
+    const color = safeColor(colorPart, "");
+    if (!color) return null;
+    stops.push({ color, pos });
+  }
+  const resolved: GradientStop[] = stops.map((st, i) => ({
+    color: st.color,
+    pos: st.pos === null ? Math.round((i / (stops.length - 1)) * 1000) / 10 : Math.round(st.pos * 10) / 10,
+  }));
+  return { angle, stops: resolved };
+}
+
+export function buildLinearGradient(angle: number, stops: GradientStop[]): string {
+  const a = Math.round(clampNum(angle, 180, -360, 360) * 10) / 10;
+  const body = stops
+    .map((st) => `${safeColor(st.color, "#ffffff")} ${Math.round(clampNum(st.pos, 0, -1000, 1000) * 10) / 10}%`)
+    .join(", ");
+  return `linear-gradient(${a}deg, ${body})`;
+}
+
+/** 背景/填充等"可渐变"的画笔颜色：纯色或合法的 linear-gradient()，非法值回退 */
+export function safePaint(v: unknown, fallback: string, allowEmpty = false): string {
+  const s = String(v ?? "").trim();
+  if (!s) return allowEmpty ? "" : fallback;
+  if (/^linear-gradient\(/i.test(s)) {
+    const g = parseLinearGradient(s);
+    return g ? buildLinearGradient(g.angle, g.stops) : fallback;
+  }
+  return safeColor(s, fallback, allowEmpty);
+}
+
 /** 背景图 / 图片地址：去掉可能跳出 url() 的字符 */
 export function cssUrl(v: unknown): string {
   const s = String(v ?? "").trim();
@@ -184,7 +260,7 @@ export function sanitizeTextHtml(html: unknown): string {
 function safeAssetRef(v: any): AssetRef | undefined {
   if (!v || typeof v !== "object") return undefined;
   if (v.kind === "builtin") {
-    // 旧数据里的内置路径可能带前导斜杠，去掉后再校验相对路径
+    // 旧数据里的内置路径带前导斜杠（/studio-assets/...），去掉后再校验相对路径
     const p = String(v.path ?? "").replace(/^\/+/, "");
     // 只允许相对路径，禁止 .. 和盘符（桌面端会拿去读文件）
     if (!p || p.includes("..") || /["'<>\\]/.test(p)) return undefined;
@@ -250,7 +326,7 @@ function safeText(v: any): TextProps | undefined {
     fontSize: clampNum(v.fontSize, 16, 1, 500),
     lineHeight: clampNum(v.lineHeight, 1.4, 0.5, 5),
     letterSpacing: clampNum(v.letterSpacing, 0, -100, 100),
-    color: safeColor(v.color, "rgba(31,35,41,1)"),
+    color: safePaint(v.color, "rgba(31,35,41,1)"),
     align: ALIGNS.has(v.align) ? v.align : "left",
     weight: v.weight === "bold" ? "bold" : "normal",
   };
@@ -313,7 +389,7 @@ function safeLayer(v: any, ids: IdBag, depth: number, budget: LayerBudget): Laye
     const k: ShapeKind = SHAPE_KINDS.has(kind) ? kind : "rect";
     layer.shape = {
       kind: k,
-      fill: safeColor(v.shape?.fill, k === "line" ? "" : "rgba(37,99,235,0.16)", true),
+      fill: safePaint(v.shape?.fill, k === "line" ? "" : "rgba(37,99,235,0.16)", true),
       border: safeColor(v.shape?.border, "rgba(37,99,235,1)"),
       borderWidth: clampNum(v.shape?.borderWidth, 1, 0, 100),
       radius: clampNum(v.shape?.radius, 0, 0, 100000),
@@ -378,7 +454,7 @@ export function sanitizeWork(raw: any): Work {
     const layers = Array.isArray(p.layers)
       ? (p.layers.map((l: any) => safeLayer(l, layerIds, 0, budget)).filter(Boolean) as Layer[])
       : [];
-    const bg: Page["background"] = { color: safeColor(p.background?.color, "#ffffff") };
+    const bg: Page["background"] = { color: safePaint(p.background?.color, "#ffffff") };
     const bgImg = safeAssetRef(p.background?.image);
     if (bgImg) bg.image = bgImg;
     pages.push({ id: pageIds.make(p.id, "page"), background: bg, layers });

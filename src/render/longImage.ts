@@ -2,7 +2,7 @@
 import type { AssetRef, Layer, Page, ShapeProps, TextProps, Work } from "../types";
 import { fontStack } from "../data/fonts";
 import { htmlToText } from "../text-content";
-import { safeColor, clampNum } from "../sanitize";
+import { safeColor, safePaint, clampNum, parseLinearGradient } from "../sanitize";
 
 export type LongImageFormat = "png" | "jpeg";
 
@@ -115,15 +115,32 @@ function polygonPoints(kind: ShapeProps["kind"]): [number, number][] | null {
   }
 }
 
+/** 把纯色或线性渐变转换成 Canvas 可用的 fillStyle（坐标相对于当前变换后的局部框） */
+function paintStyle(ctx: CanvasRenderingContext2D, paint: unknown, x: number, y: number, w: number, h: number): string | CanvasGradient {
+  const p = safePaint(paint, "#000000");
+  const g = parseLinearGradient(p);
+  if (!g) return safeColor(p, "#000000");
+  const rad = (g.angle * Math.PI) / 180;
+  // CSS 角度：0deg 朝上、90deg 朝右（屏幕坐标 y 向下）
+  const dx = Math.sin(rad);
+  const dy = -Math.cos(rad);
+  const len = Math.abs(w * dx) + Math.abs(h * dy);
+  const cx = x + w / 2;
+  const cy = y + h / 2;
+  const grad = ctx.createLinearGradient(cx - (dx * len) / 2, cy - (dy * len) / 2, cx + (dx * len) / 2, cy + (dy * len) / 2);
+  for (const st of g.stops) grad.addColorStop(Math.max(0, Math.min(1, st.pos / 100)), st.color);
+  return grad;
+}
+
 function drawShape(ctx: CanvasRenderingContext2D, s: ShapeProps, w: number, h: number) {
-  const fill = safeColor(s.fill, "", true);
+  const fill = safePaint(s.fill, "", true);
   const border = safeColor(s.border, "", true);
   const bw = clampNum(s.borderWidth, 1, 0, 100);
   if (s.kind === "circle") {
     ctx.beginPath();
     ctx.ellipse(w / 2, h / 2, Math.max(0, w / 2 - bw / 2), Math.max(0, h / 2 - bw / 2), 0, 0, Math.PI * 2);
     if (fill) {
-      ctx.fillStyle = fill;
+      ctx.fillStyle = paintStyle(ctx, fill, 0, 0, w, h);
       ctx.fill();
     }
     if (bw > 0 && border) {
@@ -134,7 +151,7 @@ function drawShape(ctx: CanvasRenderingContext2D, s: ShapeProps, w: number, h: n
     return;
   }
   if (s.kind === "line") {
-    ctx.fillStyle = fill || border || "transparent";
+    ctx.fillStyle = fill ? paintStyle(ctx, fill, 0, 0, w, h) : border || "transparent";
     ctx.fillRect(0, 0, w, h);
     return;
   }
@@ -142,7 +159,7 @@ function drawShape(ctx: CanvasRenderingContext2D, s: ShapeProps, w: number, h: n
     const r = clampNum(s.radius, 0, 0, 100000);
     roundRectPath(ctx, bw / 2, bw / 2, Math.max(0, w - bw), Math.max(0, h - bw), r);
     if (fill) {
-      ctx.fillStyle = fill;
+      ctx.fillStyle = paintStyle(ctx, fill, 0, 0, w, h);
       ctx.fill();
     }
     if (bw > 0 && border) {
@@ -163,7 +180,7 @@ function drawShape(ctx: CanvasRenderingContext2D, s: ShapeProps, w: number, h: n
   });
   ctx.closePath();
   if (fill) {
-    ctx.fillStyle = fill;
+    ctx.fillStyle = paintStyle(ctx, fill, 0, 0, w, h);
     ctx.fill();
   }
   if (bw > 0 && border) {
@@ -196,7 +213,7 @@ function wrapTextLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: nu
   return out;
 }
 
-function drawText(ctx: CanvasRenderingContext2D, t: TextProps, w: number) {
+function drawText(ctx: CanvasRenderingContext2D, t: TextProps, w: number, h: number) {
   const text = htmlToText(t.html || "");
   if (!text) return;
   const fontSize = clampNum(t.fontSize, 16, 1, 500);
@@ -204,7 +221,7 @@ function drawText(ctx: CanvasRenderingContext2D, t: TextProps, w: number) {
   const letterSpacing = clampNum(t.letterSpacing, 0, -100, 100) * 0.01 * fontSize;
   const weight = t.weight === "bold" ? "bold" : "normal";
   ctx.font = `${weight} ${fontSize}px ${fontStack(t.fontKey)}`;
-  ctx.fillStyle = safeColor(t.color, "rgba(31,35,41,1)");
+  ctx.fillStyle = paintStyle(ctx, t.color, 0, 0, w, Math.max(h, 1));
   ctx.textBaseline = "alphabetic";
   const anyCtx = ctx as any;
   if ("letterSpacing" in anyCtx) anyCtx.letterSpacing = `${letterSpacing}px`;
@@ -254,7 +271,7 @@ function drawLayer(dctx: DrawCtx, layer: Layer, ox: number, oy: number, parentOp
   } else if (opacity > 0) {
     ctx.globalAlpha = opacity;
     if (layer.type === "text" && layer.text) {
-      drawText(ctx, layer.text, w);
+      drawText(ctx, layer.text, w, h);
     } else if (layer.type === "shape" && layer.shape) {
       drawShape(ctx, layer.shape, w, h);
     } else if (layer.type === "image" && layer.image) {
@@ -280,7 +297,7 @@ function drawPageBg(
   h: number,
   bgImage: LoadedImage | null
 ) {
-  ctx.fillStyle = safeColor(page.background?.color, "#ffffff");
+  ctx.fillStyle = paintStyle(ctx, page.background?.color, 0, 0, w, h);
   ctx.fillRect(0, 0, w, h);
   if (bgImage) {
     const s = Math.max(w / bgImage.naturalW, h / bgImage.naturalH);

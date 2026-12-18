@@ -9,6 +9,7 @@ import {
 } from "@ant-design/icons";
 import type { AssetRef, GlobalAsset, Layer, PageBackground } from "../types";
 import { findLayerRef, useEditor } from "../store";
+import { buildLinearGradient, parseLinearGradient, safeColor } from "../sanitize";
 import LayerTree from "./LayerTree";
 import { ANIM_LIST } from "../data/animations";
 import { allFonts } from "../data/fonts";
@@ -44,6 +45,79 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
     <div className="st-row">
       <div className="st-row-label">{label}</div>
       {children}
+    </div>
+  );
+}
+
+/** 颜色/渐变选择：纯色时是原来的 ColorPicker，点「渐变」切换成起止色 + 角度 */
+function PaintPicker({
+  value,
+  fallback,
+  onChange,
+}: {
+  value: string;
+  fallback: string;
+  onChange: (v: string) => void;
+}) {
+  const parsed = parseLinearGradient(value);
+  if (!parsed) {
+    const solid = safeColor(value, fallback);
+    return (
+      <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+        <ColorPicker value={solid} showText onChange={(c) => onChange(c.toRgbString())} />
+        <Button
+          size="small"
+          type="link"
+          style={{ padding: 0, height: 20 }}
+          onClick={() =>
+            onChange(
+              buildLinearGradient(180, [
+                { color: solid, pos: 0 },
+                { color: "#ffffff", pos: 100 },
+              ])
+            )
+          }
+        >
+          渐变
+        </Button>
+      </div>
+    );
+  }
+  const stops = parsed.stops;
+  const first = stops[0]?.color || "#ffffff";
+  const last = stops[stops.length - 1]?.color || "#ffffff";
+  const set = (c1: string, c2: string, angle: number) =>
+    onChange(
+      buildLinearGradient(angle, [
+        { color: c1, pos: 0 },
+        { color: c2, pos: 100 },
+      ])
+    );
+  return (
+    <div style={{ display: "flex", flexDirection: "column", gap: 4, flex: 1 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap" }}>
+        <ColorPicker size="small" value={first} onChange={(c) => set(c.toRgbString(), last, parsed.angle)} />
+        <span style={{ color: "#8f959e" }}>→</span>
+        <ColorPicker size="small" value={last} onChange={(c) => set(first, c.toRgbString(), parsed.angle)} />
+        <InputNumber
+          size="small"
+          min={0}
+          max={360}
+          step={15}
+          addonAfter="°"
+          value={Math.round(parsed.angle)}
+          onChange={(v) => set(first, last, Number.isFinite(Number(v)) ? Number(v) : 180)}
+          style={{ width: 96 }}
+        />
+      </div>
+      <Button
+        size="small"
+        type="link"
+        style={{ padding: 0, height: 18, alignSelf: "flex-start" }}
+        onClick={() => onChange(safeColor(first, fallback))}
+      >
+        切回纯色
+      </Button>
     </div>
   );
 }
@@ -128,10 +202,10 @@ function PageSettings({ localUrls }: { localUrls: Record<string, string> }) {
     <>
       <Section title={`第 ${pageIndex + 1} 页 · 页面设置`}>
         <Row label="背景色">
-          <ColorPicker
+          <PaintPicker
             value={bg.color}
-            showText
-            onChange={(c) => updatePageSettings({ background: { ...bg, color: c.toRgbString() } })}
+            fallback="#ffffff"
+            onChange={(v) => updatePageSettings({ background: { ...bg, color: v } })}
           />
         </Row>
         <Row label="背景图">
@@ -600,10 +674,10 @@ function TextPropsPanel({ layer }: { layer: Layer }) {
         />
       </Row>
       <Row label="颜色">
-        <ColorPicker
+        <PaintPicker
           value={t.color}
-          showText
-          onChange={(c) => updateText(layer.id, { color: c.toRgbString() })}
+          fallback="rgba(31,35,41,1)"
+          onChange={(v) => updateText(layer.id, { color: v })}
         />
       </Row>
       <Row label="对齐">
@@ -755,7 +829,11 @@ function ShapePropsPanel({ layer }: { layer: Layer }) {
   return (
     <Section title="形状">
       <Row label="填充">
-        <ColorPicker value={s.fill || "#ffffff"} showText onChange={(c) => updateShape(layer.id, { fill: c.toRgbString() })} />
+        <PaintPicker
+          value={s.fill || "#ffffff"}
+          fallback="#ffffff"
+          onChange={(v) => updateShape(layer.id, { fill: v })}
+        />
       </Row>
       <Row label="描边">
         <ColorPicker value={s.border} showText onChange={(c) => updateShape(layer.id, { border: c.toRgbString() })} />

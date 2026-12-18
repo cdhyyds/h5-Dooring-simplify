@@ -125,10 +125,13 @@ Blue/dashed hints appear while dragging; `Ctrl+Z` undoes the drop. Locked layers
 
 ### Right panel
 
-- **Nothing selected** → page settings: background color, background image, music, apply background
-  color to all pages
+- **Nothing selected** → page settings: background color (solid / linear gradient), background image,
+  music, apply background color to all pages
   - Music: **work music** + **general music** (copied into the work when selected, not referenced)
 - **Element selected** → position & size, type-specific style panel, entrance animation, layer actions
+- **Gradient colors**: shape fill, text color and page background all support solid ↔ linear gradient;
+  gradients have start/end colors and an angle (0°–360°), rendered consistently in the canvas, preview,
+  exported HTML and long image
 - **Bottom** → layer list: select, show/hide, lock, drag to reorder
 
 ### Animations
@@ -249,7 +252,7 @@ A library shared by all works and **owned by none of them**. When a work needs a
 | Mode | Data location | Notes |
 |---|---|---|
 | Browser (`npm run dev`) | The browser's **IndexedDB** | Tied to that browser; use "Export JSON" to move between browsers |
-| Desktop (exe, Electron) | **Workspace directory** (filesystem) | Choose a directory on first launch; works/assets/fonts are plain files |
+| Desktop (exe, Electron) | **Workspace directory** (filesystem) | Defaults to `Documents\H5动画工坊` (created if missing); works/assets/fonts are plain files |
 
 Desktop workspace layout (`<data dir>` can be viewed/changed via "Data directory" on the home page):
 
@@ -264,8 +267,10 @@ Desktop workspace layout (`<data dir>` can be viewed/changed via "Data directory
     └── global-assets.json           general asset index
 ```
 
-- On first launch the app asks for a directory (default `Documents\H5动画工坊`); canceling uses the
-  default
+- On first launch the app automatically uses `Documents\H5动画工坊`: it reuses the folder if it exists
+  and creates it if missing, with no directory picker
+- The desktop app remembers the last data directory; it falls back to the default only when that
+  record is invalid (folder deleted / not a workspace)
 - Home → "Data directory" → "Change directory…" **copies** the current data to the new directory and
   switches (the old directory is kept as a backup)
 - Moving to another computer: copy the whole workspace directory and select it with "Change

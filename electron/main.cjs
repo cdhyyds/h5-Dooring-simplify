@@ -57,7 +57,7 @@ function askNonEmpty(dir) {
   );
 }
 
-/** 首次启动：确定工作区（已配置则直接用，否则弹窗让用户选） */
+/** 首次启动：确定工作区（已配置且有效则直接用，否则自动使用「文档\H5动画工坊」） */
 async function resolveInitial() {
   if (root) return root;
 
@@ -78,20 +78,10 @@ async function resolveInitial() {
     return root;
   }
 
-  let dir = await pickDir(defaultRoot());
-  if (!dir) {
-    // 用户取消：退回到默认目录，避免应用没地方存数据
-    dir = defaultRoot();
-  }
-
-  if (!ws.isValidWorkspace(dir) && !ws.isEmptyDir(dir)) {
-    if (!askNonEmpty(dir)) {
-      dir = defaultRoot();
-    }
-  }
-
+  // 默认直接用「文档\H5动画工坊」：已有就直接用，没有就创建，不再弹目录选择
+  const dir = defaultRoot();
   fs.mkdirSync(dir, { recursive: true });
-  ws.init(dir);
+  if (!ws.isValidWorkspace(dir)) ws.init(dir);
   root = dir;
   writeConfig({ root });
   return root;
