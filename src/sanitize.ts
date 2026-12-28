@@ -419,7 +419,9 @@ function safeAssetList(v: any, folders: AssetFolder[]): WorkAsset[] {
       kind: a.kind === "audio" ? "audio" : "image",
     };
     const folderId = a.folderId;
-    if (isSafeId(folderId) && folders.some((f) => f.id === folderId)) meta.folderId = folderId;
+    // 目标夹必须存在且类型一致，防止图片/音频跨类型错误引用
+    const folder = isSafeId(folderId) ? folders.find((f) => f.id === folderId) : undefined;
+    if (folder && (folder.kind || "image") === meta.kind) meta.folderId = folderId;
     out.push(meta);
   }
   return out;
@@ -444,7 +446,13 @@ export function sanitizeWork(raw: any): Work {
     for (const f of raw.assetFolders.slice(0, 200)) {
       if (!f || !isSafeId(f.id) || folderIds.has(f.id)) continue;
       folderIds.add(f.id);
-      folders.push({ id: f.id, name: (typeof f.name === "string" && f.name ? f.name : "素材夹").slice(0, 60) });
+      const folder: AssetFolder = {
+        id: f.id,
+        name: (typeof f.name === "string" && f.name ? f.name : "素材夹").slice(0, 60),
+      };
+      // 仅保留可识别的可选类型；旧数据缺省按图片处理，不额外写入 kind
+      if (f.kind === "audio") folder.kind = "audio";
+      folders.push(folder);
     }
   }
 

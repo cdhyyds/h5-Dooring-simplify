@@ -11,6 +11,7 @@ const ASSET_PREFIX = "asset:";
 const FONT_PREFIX = "font:";
 const GLOBAL_ASSETS_KEY = "global-assets";
 const GLOBAL_FOLDERS_KEY = "global-asset-folders";
+const GLOBAL_VERSION_KEY = "global-assets-version";
 
 const desktop = getDesktop();
 const fsApi = () => desktop?.storage;
@@ -231,6 +232,30 @@ export async function writeGlobalAssetFolders(list: AssetFolder[]): Promise<void
     return;
   }
   await set(GLOBAL_FOLDERS_KEY, list, store);
+}
+
+/** 通用素材分类结构版本（用于老工作区一次性补建音频默认分类夹等迁移） */
+export async function readGlobalAssetsVersion(): Promise<number> {
+  if (fsApi()) {
+    await readyFs();
+    const text = await fsApi()!.readText("index/global-assets-version.json");
+    if (!text) return 0;
+    try {
+      return Number(JSON.parse(text).version) || 0;
+    } catch {
+      return 0;
+    }
+  }
+  return Number(await get<number>(GLOBAL_VERSION_KEY, store)) || 0;
+}
+
+export async function writeGlobalAssetsVersion(version: number): Promise<void> {
+  if (fsApi()) {
+    await readyFs();
+    await fsApi()!.writeText("index/global-assets-version.json", JSON.stringify({ version }, null, 1));
+    return;
+  }
+  await set(GLOBAL_VERSION_KEY, version, store);
 }
 
 // ── 字体（全局） ────────────────────────────────────────────

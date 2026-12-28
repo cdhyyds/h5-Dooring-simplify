@@ -84,7 +84,7 @@ export default function Studio({ id, page }: { id: string; page?: number }) {
       const w = await ensureWorkMigrated(stored);
       // 历史数据如果有重复层级（解组老 bug），按树的显示顺序修正一次
       let dirty = normalizeWorkZ(w);
-      // 旧版本用的子集字体（mk1~mk3）已移除，统一改成默认的完整字体
+      // 旧作品用的复刻字体（mk1~mk3）已移除，统一改成默认的完整字体
       if (normalizeWorkFonts(w)) dirty = true;
       if (dirty) await putWork(w);
       if (!alive) return;
@@ -142,6 +142,10 @@ export default function Studio({ id, page }: { id: string; page?: number }) {
         return;
       }
       if (e.key === "Escape") {
+        // 正在打开弹窗/颜色选择器/下拉菜单时，优先让弹层处理 Esc，不穿透取消选中图层
+        if (document.querySelector(".ant-popover:not(.ant-popover-hidden), .ant-modal-wrap:not([style*='display: none']), .ant-select-dropdown:not(.ant-select-dropdown-hidden)")) {
+          return;
+        }
         if (s.editingId) {
           s.setEditing(null);
           return;

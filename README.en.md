@@ -32,19 +32,15 @@ npm run build    # outputs dist/
 npm run preview
 ```
 
-Desktop (Electron, data stored on the filesystem):
+Desktop (Tauri 2 + WebView2, data stored on the filesystem, lightweight binary):
 
 ```bash
-npm run electron:dev    # build + open desktop window (file:// loads dist, data in workspace dir)
-npm run electron:start  # open existing dist without rebuilding
-npm run electron:watch  # load http://127.0.0.1:5173 (run npm run dev first)
-npm run dist:win        # package Windows installer + portable build into release/
+npm run tauri:dev    # start Vite + Tauri desktop window in dev mode
+npm run tauri:build  # build Windows installer and standalone exe (src-tauri/target/release/)
 ```
 
-> If the Electron download fails during `npm install` (common behind corporate networks), set
-> `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/` before installing.
-> If electron-builder fails with a winCodeSign symlink error: run `npx electron-builder --dir` first to
-> produce `release/win-unpacked`, then `npx electron-builder --prepackaged release/win-unpacked --win`.
+> Desktop builds require the Rust toolchain and Visual Studio C++ Build Tools (WebView2 is built into Windows 10/11).
+> Run `powershell -ExecutionPolicy Bypass -File scripts/tauri-build.ps1 -NoBundle` to build only the standalone executable.
 
 ---
 
@@ -69,7 +65,7 @@ npm run dist:win        # package Windows installer + portable build into releas
 |---|---|
 | **Pages** | Page thumbnails; add page / duplicate page / delete / move up-down; click to switch |
 | **Add** | Heading / subheading / body text; rectangle / circle / line; **shape presets** (rounded card / pill / badge / numbered dot / diamond / arrows); images are uploaded in the Assets panel |
-| **Assets** | Two libraries: **Work assets** (owned by the current work; upload, group into folders, delete — deletion checks canvas usage) and **General assets** (shared by all works; click to **copy one** into this work, a copy rather than a reference). Below them, the work's audio files can be set as background music or deleted |
+| **Assets** | Two libraries: **Work assets** (owned by the current work; upload, group into folders, delete — deletion checks canvas usage) and **General assets** (shared by all works; click to **copy one** into this work, a copy rather than a reference). Desktop builds also provide **AI Image Generation** with one-click "Save & insert into current page". Below them, the work's audio files can be set as background music or deleted |
 | **Fonts** | **Global**: built-in Heiti / Songti (system fonts covering all CJK characters) plus your imported fonts (ttf/otf/woff/woff2). Select text, then click a font to apply |
 
 ### Canvas
@@ -162,7 +158,7 @@ Two batch tools: **Apply to all on this page** and **Batch delay…** (start del
   slides down on load
 - **Autoplay**: background music starts as soon as the page loads. If the browser blocks autoplay (common
   on mobile first visit), the first touch/click starts it. The preview iframe has `allow="autoplay"`;
-  the Electron desktop build plays immediately
+  the desktop build plays immediately
 - **Music button**: the note rotates while playing; click to pause (rotation freezes at the current
   angle); click again to resume
 - **Swipe hint**: multi-page works show a bouncing arrow + "swipe up" at the bottom center; it fades out
@@ -207,7 +203,7 @@ my-work.zip
 ```
 
 Unzip and upload the folder to any static host (COS/OSS/Vercel/Nginx). You can also **double-click
-`index.html`** locally (verified in Electron with `file://`: positioning, scaling, animations and the
+`index.html`** locally (verified on desktop with `file://`: positioning, scaling, animations and the
 music button all work; the first click tries to play music).
 
 2. **Export single-file HTML** — images, fonts and music inlined; one file to share.
@@ -239,10 +235,25 @@ A library shared by all works and **owned by none of them**. When a work needs a
 
 | Feature | Description |
 |---|---|
-| Upload | Images and audio can be uploaded; when a folder is selected, uploads go straight into it |
-| Folders | Organize assets into folders: drag an asset onto a folder to move it, filter by folder, create/rename/delete folders (deleting a folder returns its assets to "Uncategorized"); first launch creates 6 default folders: Background / Decoration / Cards & QR / Illustration / Icon / Screenshot |
+| Upload | Images and audio can be uploaded; when a folder is selected, uploads go straight into it (asset kind is validated) |
+| Separate folders | **Images** and **audio** use completely separate folders. Defaults: Images (`Background / Decoration / Cards & QR / Illustration / Icon / Screenshot`), Audio (`Background Music / Sound Effects / Voiceover`). Drag to classify, filter, create, rename and delete |
 | Image / audio | Browse by type, search by name, show size, preview audio |
+| **AI Image Generation (desktop)** | Supports **text-to-image** and **reference-image editing** (pick up to 4 images from General assets or upload temporary refs). Preview results, save into any image folder, reuse outputs as new references, or insert straight onto the current canvas page from the editor |
 | Delete | General assets are stored once; deleting does not affect copies already in works |
+
+### Supported AI Image Protocols
+
+Open **AI Settings** in General assets or the editor assets panel to manage multiple profiles and use one-click templates:
+
+| Protocol | Providers / example models | Notes |
+|---|---|---|
+| **OpenAI-compatible** | OpenAI (`gpt-image-2.6-flare`), Zhipu (`glm-image`), MiniMax (`MiniMax-H3-Image`), Recraft (`recraftv4_1`), relays | Auto-adapts Zhipu watermark disable, MiniMax JSON `/images/edits` & `data[].error` extraction; supports native transparent PNG where the model supports it |
+| **Google Gemini** | `gemini-nano-banana-3`, `gemini-3-pro-image` | Uses `v1beta` `generateContent` with `inlineData` refs and `imageConfig.background: "TRANSPARENT"` |
+| **Alibaba Bailian** | Token Plan (`wan2.7-image`, `wan2.7-image-pro`, `qwen-image-*`) & legacy Wanx | `sk-sp-` keys route to sync `multimodal-generation` with watermark off; legacy models use async polling |
+| **Volcengine Ark (Seedream)** | `doubao-seedream-5-5-261028` | Sync API, watermark disabled by default (`watermark: false`), native transparent PNG & multi-image refs |
+| **Black Forest Labs (FLUX)** | `flux-3.1-image`, FLUX.2 series | `x-key` auth + `polling_url` async polling, up to 10 reference images & `1K`/`2K`/`4K` tiers |
+
+> **Security**: API keys are stored solely in `<config_dir>/h5-anim-studio/ai-config.json` (e.g. `%APPDATA%\h5-anim-studio\ai-config.json` on Windows), outside the workspace so they are never bundled into work JSON/ZIP exports. You can also enter `env:VAR_NAME` to read from an environment variable. All HTTP requests run through the Rust backend.
 
 ---
 
@@ -253,7 +264,7 @@ A library shared by all works and **owned by none of them**. When a work needs a
 | Mode | Data location | Notes |
 |---|---|---|
 | Browser (`npm run dev`) | The browser's **IndexedDB** | Tied to that browser; use "Export JSON" to move between browsers |
-| Desktop (exe, Electron) | **Workspace directory** (filesystem) | Defaults to `Documents\H5动画工坊` (created if missing); works/assets/fonts are plain files |
+| Desktop (exe, Tauri 2) | **Workspace directory** (filesystem) | Defaults to `Documents\H5动画工坊` (created if missing); works/assets/fonts are plain files |
 
 Desktop workspace layout (`<data dir>` can be viewed/changed via "Data directory" on the home page):
 
@@ -303,7 +314,8 @@ src/
 ├── actions.ts            semantic operations (props/layers/grouping/pages…)
 ├── sanitize.ts           import/render data sanitizing (HTML/colors/ids/numbers)
 ├── db.ts                 storage: workspace files on desktop / IndexedDB in browser
-├── desktop.ts            desktop bridge types (window.desktop.storage)
+├── desktop.ts            desktop bridge (auto-detects Tauri 2 / IndexedDB fallback)
+├── ai-image.ts           AI image types, 5 protocols, quick templates & IPC wrappers
 ├── assets.ts             asset URLs / loading / extensions
 ├── assets-global.ts      general asset library (upload/copy to work/legacy migration)
 ├── factory.ts            create work, text/image/shape layers
@@ -320,16 +332,19 @@ src/
 │   ├── Canvas.tsx        canvas: selection, dragging, resizing, inline editing
 │   ├── Inspector.tsx     right panel + layer tree
 │   ├── LeftPanels.tsx    pages / add / assets / fonts
+│   ├── AssetsPanel.tsx   editor assets panel (with AI generate & insert)
+│   ├── AiSettingsModal.tsx AI model profile & template settings modal
+│   ├── AiGenerateModal.tsx AI text-to-image / reference-to-image modal
 │   └── useLocalAssets.ts objectURL cache for local assets
 └── pages/
     ├── WorksList.tsx     work list (import, legacy migration, cleanup on delete)
     ├── Studio.tsx        editor
-    ├── AssetsManager.tsx general asset management (upload / search / delete)
+    ├── AssetsManager.tsx general asset management (separate image/audio folders + AI)
     └── Preview.tsx       preview (same renderer as export)
-electron/                 Electron main / preload / workspace file operations
+src-tauri/                Tauri 2 Rust backend (workspace I/O, builtin resolver, 5 AI image proxies)
 public/vendor/            HarfBuzz wasm and woff2 decoder for font subsetting
 scripts/
-├── e2e-check.mjs         full regression (Electron + Playwright, 28 steps)
+├── tauri-build.ps1       Tauri 2 build helper script
 └── serve-lan.mjs         serve an exported folder on the LAN for mobile preview
 ```
 
@@ -349,19 +364,18 @@ scripts/
 - **Import safety**: external JSON goes through structural validation and an HTML whitelist (scripts,
   event attributes, invalid ids/paths and non-data assets are dropped) to prevent XSS, CSS injection and
   out-of-workspace file writes
-- **Regression test**: `node scripts/e2e-check.mjs` (requires `npm run build`; launches Electron with a
-  temporary workspace) covers 28 steps: create/edit, grouping, layers, pages, assets, fonts, preview,
-  exports, imports and malicious JSON
+- **Rust unit tests**: `cd src-tauri && cargo test --lib` covers workspace path safety, atomic writes, AI config persistence, `env:` key lookup, 5 protocol payload builders, BFL polling classification and OpenAI/MiniMax item parsing
+- **Frontend checks**: `npm run typecheck` and `npm run build`
 
 ---
 
-## 8. Desktop packaging
+## 8. Desktop packaging (Tauri 2)
 
-The app uses hash routing and relative asset paths (`base: "./"`), so Electron can load `dist/` directly
-with `loadFile` or via a local server. The Windows flow: `electron-builder --win --dir` → set icon/version
-with rcedit → `--prepackaged` to produce the installer + portable build.
-`build.win.signAndEditExecutable` is set to `false` to avoid winCodeSign symlink failures on machines
-without administrator privileges.
+The desktop shell uses **Tauri 2 (Rust + system WebView2)** instead of Electron, shrinking the clean standalone executable to ~**4 MB**.
+- Configuration lives in `src-tauri/tauri.conf.json` (`identifier: "com.h5studio.desktop"`, `csp` enables `blob:` for preview iframes)
+- Dev window: `npm run tauri:dev`
+- Release build: `npm run tauri:build` (or `npx tauri build --no-bundle` for `src-tauri/target/release/h5_anim_studio.exe`)
+- `src-tauri/Cargo.toml` release profile enables `opt-level = "s"`, `lto = true`, `codegen-units = 1`, `panic = "abort"` and `strip = true`
 
 ---
 

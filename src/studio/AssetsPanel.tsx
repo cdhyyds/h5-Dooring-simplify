@@ -1,12 +1,14 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { App, Button, Input, Tag, Upload } from "antd";
-import { CopyOutlined, UploadOutlined } from "@ant-design/icons";
+import { CopyOutlined, SettingOutlined, ThunderboltOutlined, UploadOutlined } from "@ant-design/icons";
 import type { AssetFolder, GlobalAsset } from "../types";
 import { nextZIndex, useEditor } from "../store";
-import { builtinUrl } from "../assets";
 import { getAsset, listAssets, type StoredAsset } from "../db";
 import { createImageLayer } from "../factory";
 import { addLayer, updateWorkSettings } from "../actions";
+import { isAiImageSupported } from "../ai-image";
+import AiGenerateModal from "./AiGenerateModal";
+import AiSettingsModal from "./AiSettingsModal";
 import {
   copyGlobalToCurrentWork,
   createGlobalFolder,
@@ -45,7 +47,11 @@ export default function AssetsPanel({ localUrls }: { localUrls: Record<string, s
   const [gurls, setGurls] = useState<Record<string, string>>({});
   const [dragging, setDragging] = useState<string | null>(null);
   const [gDragging, setGDragging] = useState<string | null>(null);
+  const [aiGenOpen, setAiGenOpen] = useState(false);
+  const [aiSettingsOpen, setAiSettingsOpen] = useState(false);
+  const [aiRefAssetId, setAiRefAssetId] = useState<string | undefined>(undefined);
   const urlsRef = useRef<string[]>([]);
+  const aiSupported = isAiImageSupported();
 
   const reloadMine = async () => setMine(await listAssets());
   // 只有在素材清单变化（上传/删除/切换作品）时才重读文件，拖拽编辑不会触发
@@ -57,7 +63,8 @@ export default function AssetsPanel({ localUrls }: { localUrls: Record<string, s
   // 通用素材：清单 + 分类夹 + 缩略图 URL（离开时回收）
   const reloadGlobal = async () => {
     await ensureGlobalAssets();
-    const [list, fs] = await Promise.all([getGlobalAssets(), getGlobalFolders()]);
+    // 编辑器内通用素材面板以图片为主，顶部只展示图片分类夹
+    const [list, fs] = await Promise.all([getGlobalAssets(), getGlobalFolders("image")]);
     setGlobalList(list);
     setGFolders(fs);
     urlsRef.current.forEach((u) => URL.revokeObjectURL(u));
@@ -98,12 +105,38 @@ export default function AssetsPanel({ localUrls }: { localUrls: Record<string, s
   );
 
   const addFromUrl = async (url: string, ref: Parameters<typeof createImageLayer>[0]) => {
-    const size = await new Promise<{ w: number; h: number }>((resolve) => {
-      const img = new Image();
-      img.onload = () => resolve({ w: img.naturalWidth, h: img.naturalHeight });
-      img.onerror = () => resolve({ w: 200, h: 200 });
-      img.src = url;
-    });
+    // 刚上传时 localUrls 可能尚未异步回填，避免 img.src = "" 导致 onload/onerror 都不触发
+    let targetUrl = url;
+    let tempUrl = "";
+    if (!targetUrl && ref.kind === "local") {
+      const stored = mine.find((m) => m.id === ref.id) || (await getAsset(ref.id));
+      if (stored?.blob) {
+        tempUrl = URL.createObjectURL(stored.blob);
+        targetUrl = tempUrl;
+      }
+    }
+    const size = targetUrl
+      ? await new Promise<{ w: number; h: number }>((resolve) => {
+          let settled = false;
+          const finish = (w: number, h: number) => {
+            if (settled) return;
+            settled = true;
+            resolve({ w, h });
+          };
+          const timer = window.setTimeout(() => finish(200, 200), 3000);
+          const img = new Image();
+          img.onload = () => {
+            window.clearTimeout(timer);
+            finish(img.naturalWidth || 200, img.naturalHeight || 200);
+          };
+          img.onerror = () => {
+            window.clearTimeout(timer);
+            finish(200, 200);
+          };
+          img.src = targetUrl;
+        })
+      : { w: 200, h: 200 };
+    if (tempUrl) URL.revokeObjectURL(tempUrl);
     addLayer(createImageLayer(ref, size.w, size.h, nextZIndex(page.layers)));
   };
 
@@ -136,7 +169,34 @@ export default function AssetsPanel({ localUrls }: { localUrls: Record<string, s
   const globalInFolder = (g: GlobalAsset) =>
     gFolder === "all" ? true : gFolder === "none" ? !globalFolderOf(g) : globalFolderOf(g) === gFolder;
   const visibleGlobals = globalList.filter(globalInFolder);
+  const globalImages = useMemo(() => globalList.filter((g) => g.kind === "image"), [globalList]);
   const currentGFolder = gFolder !== "all" && gFolder !== "none" ? gFolders.find((f) => f.id === gFolder) : null;
+
+  const openAiGenerate = (refAssetId?: string) => {
+    if (!aiSupported) {
+      message.info("AI 生图功能仅在桌面版可用");
+      return;
+    }
+    setAiRefAssetId(refAssetId);
+    setAiGenOpen(true);
+  };
+
+  const handleInsertAiImage = async (saved: GlobalAsset, file: File) => {
+    const meta = await copyGlobalToCurrentWork(saved.id);
+    if (!meta) {
+      message.warning("已保存到通用素材，但复制到当前作品失败");
+      return;
+    }
+    await reloadMine();
+    const tempUrl = URL.createObjectURL(file);
+    try {
+      await addFromUrl(tempUrl, { kind: "local", id: meta.id, name: meta.name });
+    } finally {
+      URL.revokeObjectURL(tempUrl);
+    }
+    setAiGenOpen(false);
+    message.success(`已保存「${saved.name}」并插入当前页`);
+  };
 
   const newGlobalFolder = () => {
     let name = "";
@@ -147,7 +207,7 @@ export default function AssetsPanel({ localUrls }: { localUrls: Record<string, s
       okText: "创建",
       cancelText: "取消",
       onOk: async () => {
-        const id = await createGlobalFolder(name);
+        const id = await createGlobalFolder(name, "image");
         await reloadGlobal();
         setGFolder(id);
         message.success("已创建通用素材夹");
@@ -193,7 +253,11 @@ export default function AssetsPanel({ localUrls }: { localUrls: Record<string, s
   };
 
   const moveGlobalFolder = async (assetId: string, folderId?: string) => {
-    await moveGlobalAssetToFolder(assetId, folderId);
+    const r = await moveGlobalAssetToFolder(assetId, folderId);
+    if (!r.ok && r.reason === "mismatch") {
+      message.warning("图片和音频的分类夹不能混用");
+      return;
+    }
     const fname = folderId ? gFolders.find((f) => f.id === folderId)?.name : "未分类";
     message.success(`已移到「${fname}」`);
     await reloadGlobal();
@@ -271,20 +335,25 @@ export default function AssetsPanel({ localUrls }: { localUrls: Record<string, s
             </span>
           </div>
 
-          <Upload
-            showUploadList={false}
-            accept="image/*"
-            beforeUpload={async (file) => {
-              await uploadImageToWork(file as File);
-              await reloadMine();
-              message.success("已加入本作品素材");
-              return false;
-            }}
-          >
-            <Button block icon={<UploadOutlined />} style={{ marginBottom: 10 }}>
-              上传到本作品
-            </Button>
-          </Upload>
+          <div style={{ display: "flex", gap: 6, marginBottom: 10 }}>
+            <Upload
+              showUploadList={false}
+              accept="image/*"
+              beforeUpload={async (file) => {
+                await uploadImageToWork(file as File);
+                await reloadMine();
+                message.success("已加入本作品素材");
+                return false;
+              }}
+            >
+              <Button icon={<UploadOutlined />}>上传到本作品</Button>
+            </Upload>
+            {aiSupported ? (
+              <Button icon={<ThunderboltOutlined />} onClick={() => openAiGenerate()}>
+                AI 生图
+              </Button>
+            ) : null}
+          </div>
 
           {myAssets.length === 0 ? (
             <div className="empty-tip">
@@ -440,20 +509,34 @@ export default function AssetsPanel({ localUrls }: { localUrls: Record<string, s
             点击素材「复制一份」到本作品（复制，不是引用）；拖到上方素材夹可分类
           </div>
 
-          <Upload
-            showUploadList={false}
-            accept="image/*,audio/*"
-            beforeUpload={async (file) => {
-              await uploadGlobalAsset(file as File, currentGFolder?.id);
-              await reloadGlobal();
-              message.success(currentGFolder ? `已上传到「${currentGFolder.name}」` : "已加入通用素材");
-              return false;
-            }}
-          >
-            <Button block icon={<UploadOutlined />} style={{ marginBottom: 10 }}>
-              {currentGFolder ? `上传到「${currentGFolder.name}」` : "上传到通用素材"}
-            </Button>
-          </Upload>
+          <div style={{ display: "flex", gap: 6, marginBottom: 10, flexWrap: "wrap" }}>
+            <Upload
+              showUploadList={false}
+              accept="image/*,audio/*"
+              beforeUpload={async (file) => {
+                await uploadGlobalAsset(file as File, currentGFolder?.id);
+                await reloadGlobal();
+                message.success(currentGFolder ? `已上传到「${currentGFolder.name}」` : "已加入通用素材");
+                return false;
+              }}
+            >
+              <Button icon={<UploadOutlined />}>
+                {currentGFolder ? `上传到「${currentGFolder.name}」` : "上传"}
+              </Button>
+            </Upload>
+            {aiSupported ? (
+              <>
+                <Button icon={<ThunderboltOutlined />} type="primary" onClick={() => openAiGenerate()}>
+                  AI 生图
+                </Button>
+                <Button
+                  icon={<SettingOutlined />}
+                  title="AI 生图设置"
+                  onClick={() => setAiSettingsOpen(true)}
+                />
+              </>
+            ) : null}
+          </div>
 
           {globalList.length === 0 ? (
             <div className="empty-tip">
@@ -494,6 +577,33 @@ export default function AssetsPanel({ localUrls }: { localUrls: Record<string, s
           )}
         </>
       )}
+
+      {aiSupported ? (
+        <>
+          <AiGenerateModal
+            open={aiGenOpen}
+            onClose={() => setAiGenOpen(false)}
+            imageAssets={globalImages}
+            imageUrls={gurls}
+            imageFolders={gFolders}
+            defaultFolderId={currentGFolder?.id}
+            initialRefAssetId={aiRefAssetId}
+            onSaved={() => {
+              void reloadGlobal();
+            }}
+            onInsert={handleInsertAiImage}
+            insertLabel="保存并插入当前页"
+            onOpenSettings={() => {
+              setAiGenOpen(false);
+              setAiSettingsOpen(true);
+            }}
+          />
+          <AiSettingsModal
+            open={aiSettingsOpen}
+            onClose={() => setAiSettingsOpen(false)}
+          />
+        </>
+      ) : null}
     </div>
   );
 }

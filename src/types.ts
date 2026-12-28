@@ -116,13 +116,16 @@ export interface Page {
 
 export type Turning = "layer" | "slide";
 
+/** 素材类型：图片 / 音频 */
+export type AssetKind = "image" | "audio";
+
 /** 作品自己的素材（内置素材不在这里，它是只读资源库） */
 export interface WorkAsset {
   id: string;
   name: string;
   mime: string;
   /** 图片 / 音频；缺省按图片处理（兼容旧数据） */
-  kind?: "image" | "audio";
+  kind?: AssetKind;
   /** 所属素材夹（作品级） */
   folderId?: string;
 }
@@ -131,6 +134,8 @@ export interface WorkAsset {
 export interface AssetFolder {
   id: string;
   name: string;
+  /** 所属素材类型；缺省按 "image" 处理（兼容旧工作区数据） */
+  kind?: AssetKind;
 }
 
 /**
@@ -141,7 +146,7 @@ export interface GlobalAsset {
   id: string;
   name: string;
   mime: string;
-  kind: "image" | "audio";
+  kind: AssetKind;
   /** 所属通用素材夹 */
   folderId?: string;
   createdAt: number;

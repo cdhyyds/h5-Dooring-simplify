@@ -17,7 +17,7 @@ export const STAGE_CSS = `
 export const VIEWPORT_CSS = `
 html,body{margin:0;padding:0;height:100%;background:#000;overflow:hidden;
   -webkit-tap-highlight-color:transparent;-webkit-text-size-adjust:100%;}
-#mk-viewport{position:fixed;inset:0;overflow:hidden;touch-action:none;}
+#mk-viewport{position:fixed;inset:0;overflow:hidden;touch-action:none;-webkit-user-select:none;user-select:none;}
 /* 舞台先在 CSS 里居中（脚本未跑时也居中，不会出现在右下角），
    脚本算出适配缩放后再淡入，打开过程只有一次很短的淡入，没有位移/拉伸 */
 #mk-stage{position:absolute;left:50%;top:50%;transform-origin:center center;

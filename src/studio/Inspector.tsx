@@ -141,7 +141,10 @@ export default function Inspector({ localUrls }: { localUrls: Record<string, str
   const { message } = App.useApp();
 
   const page = work?.pages[pageIndex] || null;
-  const selected = page ? page.layers.filter((l) => selectedIds.includes(l.id)) : [];
+  // 递归查找选中图层，确保点击组合内子元素时也能在右栏正常编辑属性（含父级面包屑）
+  const selected = page
+    ? selectedIds.map((id) => findLayerRef(page, id)?.layer).filter((l): l is Layer => !!l)
+    : [];
   const single: Layer | null = selected.length === 1 ? selected[0] : null;
 
   if (!work || !page) return null;

@@ -1,64 +1,121 @@
 // 通用素材库：所有作品共享（复制后归作品所有）
-// - 首次使用：初始化通用素材清单和默认素材夹，之后由用户上传
+// - 首次使用：初始化空的通用素材清单，以及相互独立的图片 / 音频默认分类夹
+// - 老工作区升级：一次性补建音频默认分类夹并清理跨类型错误归夹引用
 // - 旧作品里的 builtin 引用：一次性复制成作品自己的素材（兼容旧数据）
-import type { AssetFolder, GlobalAsset, Layer, Work, WorkAsset } from "./types";
+import type { AssetFolder, AssetKind, GlobalAsset, Layer, Work, WorkAsset } from "./types";
 import {
   getAsset,
   putAsset,
   putWork,
   readGlobalAssetFolders,
   readGlobalAssets,
+  readGlobalAssetsVersion,
   removeAsset,
   writeGlobalAssetFolders,
   writeGlobalAssets,
+  writeGlobalAssetsVersion,
 } from "./db";
 import { uid, useEditor } from "./store";
 import { materializeWorkAssets } from "./render/exportZip";
 
-const kindOf = (mime: string, name = "") =>
+/** 通用素材分类结构版本：低于该版本的老工作区会一次性补建音频默认分类夹 */
+const SCHEMA_VERSION = 4;
+
+/** 图片默认分类夹名称 */
+export const BUILTIN_IMAGE_CATEGORIES = ["背景", "装饰", "卡片与二维码", "插画", "图标", "截图"];
+/** 音频默认分类夹名称 */
+export const BUILTIN_AUDIO_CATEGORIES = ["背景音乐", "音效", "人声配音"];
+
+const kindOf = (mime: string, name = ""): AssetKind =>
   /^audio\//i.test(mime || "") || /\.(mp3|m4a|wav|ogg|aac)$/i.test(name) ? "audio" : "image";
 
-/** 首次初始化的默认分类夹 */
-const DEFAULT_FOLDERS = ["背景", "装饰", "卡片与二维码", "插画", "图标", "截图"];
+/** 取素材夹类型；旧数据缺省 kind 时按图片处理（向后兼容） */
+export function folderKindOf(f: AssetFolder): AssetKind {
+  return f.kind === "audio" ? "audio" : "image";
+}
 
 let seeding: Promise<GlobalAsset[]> | null = null;
 
-/** 通用素材清单；首次调用只做一次初始化（清单为空、默认素材夹） */
+/** 通用素材清单；首次调用只做一次初始化（清单为空 + 图片/音频默认分类夹） */
 export function ensureGlobalAssets(): Promise<GlobalAsset[]> {
   if (!seeding) seeding = seedOnce();
   return seeding;
+}
+
+function canonicalFolders(): AssetFolder[] {
+  const imageFolders: AssetFolder[] = BUILTIN_IMAGE_CATEGORIES.map((name, i) => ({
+    id: `gfolder_builtin_${i}`,
+    name,
+    kind: "image",
+  }));
+  const audioFolders: AssetFolder[] = BUILTIN_AUDIO_CATEGORIES.map((name, i) => ({
+    id: `gfolder_audio_builtin_${i}`,
+    name,
+    kind: "audio",
+  }));
+  return [...imageFolders, ...audioFolders];
 }
 
 /** 没有素材夹配置文件时创建默认分类夹；之后尊重用户的改名/删除 */
 async function ensureFolders(): Promise<AssetFolder[]> {
   const existing = await readGlobalAssetFolders();
   if (existing) return existing;
-  const list = DEFAULT_FOLDERS.map((name, i) => ({ id: `gfolder_builtin_${i}`, name }));
+  const list = canonicalFolders();
   await writeGlobalAssetFolders(list);
   return list;
 }
 
 async function seedOnce(): Promise<GlobalAsset[]> {
-  await ensureFolders();
+  const folders = await ensureFolders();
   const existing = await readGlobalAssets();
-  if (existing) return existing;
-  await writeGlobalAssets([]);
-  return [];
+  if (!existing) {
+    await writeGlobalAssets([]);
+    await writeGlobalAssetsVersion(SCHEMA_VERSION);
+    return [];
+  }
+
+  const version = await readGlobalAssetsVersion();
+  const list = existing.map((a) => ({ ...a }));
+  let changed = false;
+
+  // 老工作区只补建一次音频默认分类夹
+  if (version < 4 && !folders.some((f) => f.kind === "audio")) {
+    BUILTIN_AUDIO_CATEGORIES.forEach((name, i) => {
+      folders.push({ id: `gfolder_audio_builtin_${i}`, name, kind: "audio" });
+    });
+    await writeGlobalAssetFolders(folders);
+  }
+
+  // 清理老数据中可能存在的跨类型归夹引用（不删除素材文件本身）
+  for (const a of list) {
+    if (!a.folderId) continue;
+    const assetKind: AssetKind = a.kind === "audio" ? "audio" : "image";
+    const target = folders.find((f) => f.id === a.folderId);
+    if (!target || folderKindOf(target) !== assetKind) {
+      delete a.folderId;
+      changed = true;
+    }
+  }
+
+  if (changed) await writeGlobalAssets(list);
+  if (version < SCHEMA_VERSION) await writeGlobalAssetsVersion(SCHEMA_VERSION);
+  return list;
 }
 
 export async function getGlobalAssets(): Promise<GlobalAsset[]> {
   return (await readGlobalAssets()) || [];
 }
 
-// ── 通用素材夹管理 ──────────────────────────────────────────
-export async function getGlobalFolders(): Promise<AssetFolder[]> {
-  return (await readGlobalAssetFolders()) || [];
+// ── 通用素材夹管理（图片与音频严格分开） ────────────────────
+export async function getGlobalFolders(kind?: AssetKind): Promise<AssetFolder[]> {
+  const all = (await readGlobalAssetFolders()) || [];
+  return kind ? all.filter((f) => folderKindOf(f) === kind) : all;
 }
 
-export async function createGlobalFolder(name: string): Promise<string> {
+export async function createGlobalFolder(name: string, kind: AssetKind = "image"): Promise<string> {
   const folders = await getGlobalFolders();
   const id = uid("gfolder");
-  folders.push({ id, name: name.trim() || "未命名素材夹" });
+  folders.push({ id, name: name.trim() || "未命名素材夹", kind });
   await writeGlobalAssetFolders(folders);
   return id;
 }
@@ -82,20 +139,40 @@ export async function deleteGlobalFolder(id: string): Promise<void> {
   await writeGlobalAssets(list);
 }
 
-export async function moveGlobalAssetToFolder(assetId: string, folderId?: string): Promise<void> {
-  const list = (await getGlobalAssets()).map((a) => {
+/** 移动素材到分类夹；禁止图片/音频跨类型移动 */
+export async function moveGlobalAssetToFolder(
+  assetId: string,
+  folderId?: string
+): Promise<{ ok: boolean; reason?: "mismatch" | "missing" }> {
+  const [list, folders] = await Promise.all([getGlobalAssets(), getGlobalFolders()]);
+  const target = list.find((a) => a.id === assetId);
+  if (!target) return { ok: false, reason: "missing" };
+  if (folderId) {
+    const f = folders.find((x) => x.id === folderId);
+    const assetKind: AssetKind = target.kind === "audio" ? "audio" : "image";
+    if (!f || folderKindOf(f) !== assetKind) return { ok: false, reason: "mismatch" };
+  }
+  const next = list.map((a) => {
     if (a.id !== assetId) return a;
     if (folderId) return { ...a, folderId };
-    const next = { ...a };
-    delete next.folderId;
-    return next;
+    const copy = { ...a };
+    delete copy.folderId;
+    return copy;
   });
-  await writeGlobalAssets(list);
+  await writeGlobalAssets(next);
+  return { ok: true };
 }
 
-/** 上传到通用素材库（图片/音频自动判断）；传 folderId 则直接放进该素材夹 */
+/** 上传到通用素材库（图片/音频自动判断）；传 folderId 时仅在类型一致时归入该夹 */
 export async function uploadGlobalAsset(file: File, folderId?: string): Promise<GlobalAsset> {
   const mime = file.type || "application/octet-stream";
+  const kind = kindOf(mime, file.name);
+  let validFolderId: string | undefined;
+  if (folderId) {
+    const folders = await getGlobalFolders();
+    const f = folders.find((x) => x.id === folderId);
+    if (f && folderKindOf(f) === kind) validFolderId = f.id;
+  }
   const id = uid("g");
   const blob = file.slice(0, file.size, mime);
   await putAsset({ id, name: file.name, mime, blob });
@@ -103,8 +180,8 @@ export async function uploadGlobalAsset(file: File, folderId?: string): Promise<
     id,
     name: file.name,
     mime,
-    kind: kindOf(mime, file.name) as GlobalAsset["kind"],
-    ...(folderId ? { folderId } : {}),
+    kind,
+    ...(validFolderId ? { folderId: validFolderId } : {}),
     createdAt: Date.now(),
   };
   const list = await getGlobalAssets();

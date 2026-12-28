@@ -5,7 +5,16 @@ node_modules/
 dist/
 release/
 release-out/
+src-tauri/target/
+*.exe
+*.msi
 *.tsbuildinfo
+
+# 本地配置与密钥（严禁提交）
+ai-config.json
+workspace.json
+.env
+.env.*
 
 # 本地作品导出（不随仓库提交）
 exports/

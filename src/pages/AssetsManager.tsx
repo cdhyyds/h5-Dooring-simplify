@@ -5,7 +5,9 @@ import {
   DeleteOutlined,
   PauseCircleFilled,
   PlayCircleFilled,
+  SettingOutlined,
   SoundOutlined,
+  ThunderboltOutlined,
   UploadOutlined,
 } from "@ant-design/icons";
 import type { AssetFolder, GlobalAsset } from "../types";
@@ -15,6 +17,7 @@ import {
   deleteGlobalAsset,
   deleteGlobalFolder,
   ensureGlobalAssets,
+  folderKindOf,
   getGlobalAssets,
   getGlobalFolders,
   moveGlobalAssetToFolder,
@@ -22,6 +25,8 @@ import {
   uploadGlobalAsset,
 } from "../assets-global";
 import { navigate } from "../App";
+import AiSettingsModal from "../studio/AiSettingsModal";
+import AiGenerateModal from "../studio/AiGenerateModal";
 
 const fmtSize = (n?: number) => {
   if (!n) return "";
@@ -41,6 +46,10 @@ export default function AssetsManager() {
   const [urls, setUrls] = React.useState<Record<string, string>>({});
   const [sizes, setSizes] = React.useState<Record<string, number>>({});
   const [playing, setPlaying] = React.useState<string | null>(null);
+  const [aiSettingsOpen, setAiSettingsOpen] = React.useState(false);
+  const [aiGenOpen, setAiGenOpen] = React.useState(false);
+  const [aiRefAssetId, setAiRefAssetId] = React.useState<string | undefined>(undefined);
+  const [aiDefaultFolderId, setAiDefaultFolderId] = React.useState<string | undefined>(undefined);
   const audioRef = React.useRef<HTMLAudioElement | null>(null);
   const urlsRef = React.useRef<string[]>([]);
 
@@ -124,11 +133,15 @@ export default function AssetsManager() {
   const newFolder = () => {
     let name = "";
     modal.confirm({
-      title: "新建通用素材夹",
+      title: tab === "image" ? "新建图片分类夹" : "新建音频分类夹",
       icon: null,
       content: (
         <Input
-          placeholder="例如：背景 / 插画 / 图标 / 二维码"
+          placeholder={
+            tab === "image"
+              ? "例如：背景 / 插画 / 图标 / 二维码"
+              : "例如：背景音乐 / 音效 / 人声配音"
+          }
           onChange={(e) => (name = e.target.value)}
           onPressEnter={() => {
             // 回车由弹窗确定按钮处理
@@ -138,7 +151,7 @@ export default function AssetsManager() {
       okText: "创建",
       cancelText: "取消",
       onOk: async () => {
-        const id = await createGlobalFolder(name);
+        const id = await createGlobalFolder(name, tab);
         await load();
         setFolder(id);
         message.success("已创建素材夹");
@@ -184,15 +197,31 @@ export default function AssetsManager() {
   };
 
   const moveToFolder = async (assetId: string, folderId?: string) => {
-    await moveGlobalAssetToFolder(assetId, folderId);
+    const res = await moveGlobalAssetToFolder(assetId, folderId);
+    if (!res.ok) {
+      if (res.reason === "mismatch") {
+        message.warning("图片和音频的分类夹不能混用");
+      } else {
+        message.warning("移动素材夹失败");
+      }
+      await load();
+      return;
+    }
     const fname = folderId ? folders.find((f) => f.id === folderId)?.name : "未分类";
     message.success(`已移到「${fname}」`);
     await load();
   };
 
   const keyword = q.trim().toLowerCase();
-  const folderOf = (g: GlobalAsset) =>
-    g.folderId && folders.some((f) => f.id === g.folderId) ? (g.folderId as string) : "";
+  const visibleFolders = folders.filter((f) => folderKindOf(f) === tab);
+  const imageFolders = folders.filter((f) => folderKindOf(f) === "image");
+  const imageAssets = (list || []).filter((g) => g.kind === "image");
+  // 指向不存在或种类不匹配的夹子时视为未分类，防止历史误归类导致素材消失
+  const folderOf = (g: GlobalAsset) => {
+    if (!g.folderId) return "";
+    const f = folders.find((x) => x.id === g.folderId);
+    return f && folderKindOf(f) === g.kind ? f.id : "";
+  };
   const inFolder = (g: GlobalAsset) =>
     folder === "all" ? true : folder === "none" ? !folderOf(g) : folderOf(g) === folder;
   const filtered = (list || []).filter(
@@ -202,7 +231,22 @@ export default function AssetsManager() {
       (!keyword || g.name.toLowerCase().includes(keyword))
   );
   const countOf = (k: "image" | "audio") => (list || []).filter((g) => g.kind === k).length;
-  const currentFolder = folder !== "all" && folder !== "none" ? folders.find((f) => f.id === folder) : null;
+  const currentFolder =
+    folder !== "all" && folder !== "none"
+      ? visibleFolders.find((f) => f.id === folder) || null
+      : null;
+
+  const openAiGenerate = (refAssetId?: string) => {
+    setAiRefAssetId(refAssetId);
+    const folderId =
+      tab === "image" &&
+      currentFolder &&
+      folderKindOf(currentFolder) === "image"
+        ? currentFolder.id
+        : undefined;
+    setAiDefaultFolderId(folderId);
+    setAiGenOpen(true);
+  };
 
   return (
     <div className="am-page">
@@ -216,10 +260,10 @@ export default function AssetsManager() {
             所有作品都可以从这里「复制一份」使用；可以把素材拖到上方素材夹里分类。
           </div>
         </div>
-        <div style={{ display: "flex", gap: 8 }}>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
           <Upload
             showUploadList={false}
-            accept="image/*,audio/*"
+            accept={tab === "image" ? "image/*" : "audio/*"}
             beforeUpload={async (file) => {
               try {
                 await uploadGlobalAsset(file as File, currentFolder?.id);
@@ -235,13 +279,23 @@ export default function AssetsManager() {
               {currentFolder ? `上传到「${currentFolder.name}」` : "上传素材"}
             </Button>
           </Upload>
+          <Button type="primary" icon={<ThunderboltOutlined />} onClick={() => openAiGenerate()}>
+            AI 生图
+          </Button>
+          <Button icon={<SettingOutlined />} onClick={() => setAiSettingsOpen(true)}>
+            AI 设置
+          </Button>
         </div>
       </div>
 
       <div className="am-toolbar" style={{ display: "flex", justifyContent: "space-between", gap: 12 }}>
         <Segmented
           value={tab}
-          onChange={(v) => setTab(v as "image" | "audio")}
+          onChange={(v) => {
+            setTab(v as "image" | "audio");
+            // 图片 / 音频分类夹彻底分离：切换 tab 时自动回到「全部」
+            setFolder("all");
+          }}
           options={[
             { label: `图片素材（${countOf("image")}）`, value: "image" },
             { label: `音频素材（${countOf("audio")}）`, value: "audio" },
@@ -273,7 +327,7 @@ export default function AssetsManager() {
         >
           未分类
         </span>
-        {folders.map((f) => (
+        {visibleFolders.map((f) => (
           <span
             key={f.id}
             className={`asset-folder${folder === f.id ? " active" : ""}${dragging ? " droppable" : ""}`}
@@ -329,6 +383,16 @@ export default function AssetsManager() {
             >
               <div className="am-thumb">
                 {urls[g.id] ? <img src={urls[g.id]} alt={g.name} draggable={false} /> : <div className="am-thumb-missing">文件缺失</div>}
+                <button
+                  className="am-ai-ref"
+                  title="以此图作为参考图 AI 生图"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    openAiGenerate(g.id);
+                  }}
+                >
+                  <ThunderboltOutlined />
+                </button>
                 <button className="am-del" title="删除素材" onClick={() => askDelete(g)}>
                   <DeleteOutlined />
                 </button>
@@ -386,6 +450,25 @@ export default function AssetsManager() {
       <div className="am-foot-tip">
         通用素材只存一份；复制到作品后就是作品自己的副本，删这里的原图不会影响作品。
       </div>
+
+      <AiSettingsModal
+        open={aiSettingsOpen}
+        onClose={() => setAiSettingsOpen(false)}
+      />
+      <AiGenerateModal
+        open={aiGenOpen}
+        onClose={() => setAiGenOpen(false)}
+        imageAssets={imageAssets}
+        imageUrls={urls}
+        imageFolders={imageFolders}
+        defaultFolderId={aiDefaultFolderId}
+        initialRefAssetId={aiRefAssetId}
+        onSaved={() => load()}
+        onOpenSettings={() => {
+          setAiGenOpen(false);
+          setAiSettingsOpen(true);
+        }}
+      />
     </div>
   );
 }

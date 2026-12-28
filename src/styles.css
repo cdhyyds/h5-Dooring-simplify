@@ -918,3 +918,44 @@ button {
   color: var(--text-2);
 }
 
+/* AI 生图：素材卡片悬停按钮（左下角，与右上角删除按钮不重叠） */
+.am-ai-ref {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: 0;
+  background: rgba(0, 0, 0, 0.5);
+  color: #fff;
+  cursor: pointer;
+  display: none;
+  align-items: center;
+  justify-content: center;
+}
+.am-card:hover .am-ai-ref {
+  display: flex;
+}
+.am-ai-ref:hover {
+  background: var(--primary);
+}
+
+/* AI 生图弹窗：左填参数、右看预览 */
+.ai-gen-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 0.95fr);
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 900px) {
+  .ai-gen-layout {
+    grid-template-columns: 1fr;
+  }
+}
+.ai-ref-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 36px;
+}

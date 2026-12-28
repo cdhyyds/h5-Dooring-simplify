@@ -29,19 +29,15 @@ npm run build    # 输出 dist/
 npm run preview
 ```
 
-桌面版（Electron，数据存文件系统）：
+桌面版（Tauri 2 + WebView2，数据存文件系统，体积小）：
 
 ```bash
-npm run electron:dev    # 构建 + 以桌面窗口打开（file:// 加载 dist，数据写工作区目录）
-npm run electron:start  # 不重新构建，直接用现有 dist 打开
-npm run electron:watch  # 加载 http://127.0.0.1:5173（需先 npm run dev，方便改代码）
-npm run dist:win        # 打包 Windows 安装包 + 便携版，输出 release/
+npm run tauri:dev    # 开发模式启动（自动拉起 Vite + Tauri 窗口）
+npm run tauri:build  # 打包 Windows 安装包与单文件 exe（输出 src-tauri/target/release/）
 ```
 
-> 如果 `npm install` 时 electron 下载失败（公司网络常见），先执行
-> `set ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/` 再装。
-> 打包时若 electron-builder 报 winCodeSign 符号链接错误：先 `npx electron-builder --dir` 生成
-> `release/win-unpacked`，再 `npx electron-builder --prepackaged release/win-unpacked --win` 出安装包。
+> 桌面版开发/打包需安装 Rust 工具链与 Visual Studio C++ 生成工具（Windows 下默认自带 WebView2）。
+> 也可以用 `powershell -ExecutionPolicy Bypass -File scripts/tauri-build.ps1 -NoBundle` 仅生成单文件 exe。
 
 ---
 
@@ -66,7 +62,7 @@ npm run dist:win        # 打包 Windows 安装包 + 便携版，输出 release/
 |---|---|
 | **页面** | 页面缩略图；新增页面 / 复制本页 / 删除 / 上移下移；点击切换 |
 | **添加** | 大标题 / 小标题 / 正文；矩形 / 圆形 / 线条；**图形预设**（圆角卡片 / 胶囊 / 徽章 / 序号圆点 / 菱形 / 上下左右箭头）；图片统一在「素材」面板上传 |
-| **素材** | 两个库：**作品素材**（属于当前作品，可上传/归夹/删除，删前检查画布是否在用）、**通用素材**（所有作品共享，点一下**复制一份**进本作品，是复制不是引用）；下方还能管理本作品音频（设为音乐 / 删除） |
+| **素材** | 两个库：**作品素材**（属于当前作品，可上传/归夹/删除，删前检查画布是否在用）、**通用素材**（所有作品共享，点一下**复制一份**进本作品，是复制不是引用）；桌面版自带「AI 生图」入口，生成后可一键「保存并插入当前页」；下方还能管理本作品音频（设为音乐 / 删除） |
 | **字体** | **全局统一**：内置「黑体 / 宋体」（系统字体，覆盖全部汉字）+ 自己导入的字体（ttf/otf/woff/woff2），选中文字后点一下即替换 |
 
 ### 画布
@@ -147,7 +143,7 @@ npm run dist:win        # 打包 Windows 安装包 + 便携版，输出 release/
   淡入的是**一张空白页**，等字体和第一页图片就绪、淡入结束后才播放第一页入场动画（图片最多等 1.2s）
 - 页面在 HTML 里就摆好位置（第一页在上、其余在下方），不会整叠"滑下来"
 - **打开即播放**：页面加载后立刻尝试播放背景音乐；如果被浏览器自动播放策略拦截（手机浏览器首次访问常见），
-  第一次触摸/点击页面会自动开始播放；预览页 iframe 已允许 autoplay，Electron 桌面版打开即响
+  第一次触摸/点击页面会自动开始播放；预览页 iframe 已允许 autoplay，桌面版打开即响
 - **音乐按钮**：播放时右上角的音符**旋转**；点一下暂停，旋转**停在当前角度**；再点继续播放
 - **上滑提示**：多页作品在页面底部居中有一个上跳的箭头 +「上滑继续」，最后一页自动淡出
 - 翻页：上滑 / 滚轮 / 方向键；右侧细进度条显示第几页
@@ -188,7 +184,7 @@ npm run dist:win        # 打包 Windows 安装包 + 便携版，输出 release/
 ```
 
 解压后直接传静态托管（COS/OSS/Vercel/Nginx 均可），**也可以双击 `index.html` 直接看**
-（用 Electron 以 `file://` 实测过：定位、缩放、动画、音乐按钮都正常，首次点击页面会尝试播放音乐）。
+（已在桌面版以 `file://` 实测：定位、缩放、动画、音乐按钮都正常，首次点击页面会尝试播放音乐）。
 
 2. **导出单文件 HTML** —— 图片/字体/音乐全部内联，一个文件发给别人。
 3. **导出长图** —— 把全部页面按顺序竖向拼成一张连续长图（静态最终画面，不含动画）；导出前有弹窗实时预览，可调页间距（0 为无缝）、倍率 1x/2x、格式 PNG/JPG，桌面版走另存为、浏览器版下载。
@@ -213,10 +209,25 @@ npm run dist:win        # 打包 Windows 安装包 + 便携版，输出 release/
 
 | 能做 | 说明 |
 |---|---|
-| 上传 | 图片、音频都可以传进通用素材；选中素材夹时直接上传到该夹 |
-| 素材夹 | 支持分类到素材夹：把素材拖到上方素材夹即可归类，可筛选、新建、改名、删除（删除夹后素材回到「未分类」）；首次启动默认创建背景 / 装饰 / 卡片与二维码 / 插画 / 图标 / 截图 6 个分类夹 |
+| 上传 | 图片、音频都可以传进通用素材；选中素材夹时直接上传到该夹（类型自动校验，防止混放） |
+| 分类夹分离 | **图片素材**与**音频素材**各有独立的分类夹，互不混用；图片默认含「背景 / 装饰 / 卡片与二维码 / 插画 / 图标 / 截图」，音频默认含「背景音乐 / 音效 / 人声配音」；支持拖放归类、筛选、新建、改名、删除 |
 | 图片 / 音频 | 分组浏览、按名称搜索、大小显示、音频可试听 |
+| **AI 生图（桌面版）** | 支持**文生图 / 参考图生图**（可从通用素材直选或上传临时参考图，最多 4 张），生成后可预览、保存到指定图片分类夹、设为新参考图继续迭代；编辑器画布素材面板也支持一键「保存并插入当前页」 |
 | 删除 | 通用素材只存一份，删除不影响已经复制到作品的副本 |
+
+### AI 生图配置与支持的协议
+
+点击通用素材页或编辑器素材面板的「AI 设置」，可管理多套模型预设并一键填入主流平台模板：
+
+| 协议 | 支持平台 / 典型模型 | 特点 |
+|---|---|---|
+| **OpenAI 兼容** | OpenAI（`gpt-image-2.6-flare` 等）、智谱（`glm-image`）、MiniMax（`MiniMax-H3-Image`）、Recraft（`recraftv4_1`）、New API 中转 | 自动适配智谱关水印、MiniMax JSON `/images/edits` 与 `data[].error` 错误提取；支持按模型请求原生透明 PNG |
+| **Google Gemini 原生** | `gemini-nano-banana-3`、`gemini-3-pro-image` 等 | 使用 `v1beta` `generateContent` 接口，支持 `inlineData` 参考图与 `imageConfig.background: "TRANSPARENT"` |
+| **阿里百炼** | Token Plan（`wan2.7-image` / `wan2.7-image-pro` / `qwen-image-*`）及传统通义万相 | `sk-sp-` Key 自动走同步 `multimodal-generation` 接口并关水印；传统万相走异步轮询 |
+| **即梦 / 火山方舟 Ark** | `doubao-seedream-5-5-261028` 等 | 同步接口，默认关闭水印（`watermark: false`），原生支持透明背景 PNG 与多图参考 |
+| **Black Forest Labs（FLUX）** | `flux-3.1-image`、FLUX.2 系列 | `x-key` 鉴权与 `polling_url` 异步轮询，支持最多 10 张参考图与 1K/2K/4K 档位 |
+
+> **安全说明**：API Key 只保存在本机 `<系统配置目录>\h5-anim-studio\ai-config.json`（Windows 通常为 `%APPDATA%\h5-anim-studio\ai-config.json`），独立于工作区目录，**不会随作品 JSON / ZIP 导出泄露**；也支持填写 `env:环境变量名` 从系统环境变量读取。所有 AI 网络请求均在 Rust 后端代理发起，无 CORS/CSP 限制。
 
 ---
 
@@ -227,7 +238,7 @@ npm run dist:win        # 打包 Windows 安装包 + 便携版，输出 release/
 | 运行方式 | 数据存哪 | 说明 |
 |---|---|---|
 | 浏览器（`npm run dev`） | 当前浏览器的 **IndexedDB** | 换浏览器或清缓存就看不到，靠「导出 JSON」迁移 |
-| 桌面版（exe，Electron） | **工作区目录**（文件系统） | 默认使用 `文档\H5动画工坊`，作品/素材/字体都是普通文件 |
+| 桌面版（exe，Tauri 2） | **工作区目录**（文件系统） | 默认使用 `文档\H5动画工坊`，作品/素材/字体都是普通文件 |
 
 桌面版工作区结构（`<数据目录>` 可在首页「数据目录」里查看/更换）：
 
@@ -270,7 +281,8 @@ src/
 ├── actions.ts            语义化操作（改属性/层级/成组/页面增删…）
 ├── sanitize.ts           导入/渲染数据清洗（HTML/颜色/id/数值）
 ├── db.ts                 存储层：桌面端写工作区文件 / 浏览器写 IndexedDB
-├── desktop.ts            桌面端桥接类型（window.desktop.storage）
+├── desktop.ts            桌面端桥接（自动识别 Tauri 2 / 浏览器 IndexedDB）
+├── ai-image.ts           AI 生图类型、5 大协议预设、一键平台模板与 IPC 封装
 ├── assets.ts             素材 URL / 读取 / 扩展名
 ├── assets-global.ts      通用素材库（上传/复制到作品/旧数据迁移）
 ├── factory.ts            新建作品、新建文字/图片/形状
@@ -287,16 +299,19 @@ src/
 │   ├── Canvas.tsx        画布：选择、拖拽、缩放、行内编辑
 │   ├── Inspector.tsx     右栏属性面板 + 图层
 │   ├── LeftPanels.tsx    页面 / 添加 / 素材 / 字体
+│   ├── AssetsPanel.tsx   编辑器内素材面板（含 AI 生图直插画布联动）
+│   ├── AiSettingsModal.tsx AI 生图多配置与模板设置弹窗
+│   ├── AiGenerateModal.tsx AI 文生图 / 参考图生图弹窗
 │   └── useLocalAssets.ts 本地素材 objectURL 缓存
 └── pages/
     ├── WorksList.tsx     作品列表（含导入、旧数据迁移、作品删除清理）
     ├── Studio.tsx        编辑器
-    ├── AssetsManager.tsx 通用素材管理（上传 / 搜索 / 删除）
+    ├── AssetsManager.tsx 通用素材管理（图片/音频分类夹分离、AI 生图入口）
     └── Preview.tsx       预览（导出同一套渲染）
-electron/                 Electron 主进程 / 预加载 / 工作区文件操作
+src-tauri/                Tauri 2 Rust 后端（工作区安全读写、内置资源、5 大 AI 生图代理）
 public/vendor/            字体子集化用的 harfbuzz wasm、woff2 解码器
 scripts/
-├── e2e-check.mjs         全功能回归（Electron + Playwright，28 步）
+├── tauri-build.ps1       Tauri 2 构建辅助脚本
 └── serve-lan.mjs         临时把导出目录发布到局域网（手机预览）
 ```
 
@@ -311,16 +326,18 @@ scripts/
 - 上传的图片/字体/音乐都是 Blob，不依赖任何后端；导出时自动落成独立文件或内联
 - **导入安全**：外部 JSON 会先经过结构校验与 HTML 白名单清洗（脚本、事件属性、非法 id/路径、非 data 素材都会被丢弃），
   避免 XSS、CSS 注入和越权写文件
-- **回归测试**：`node scripts/e2e-check.mjs`（需先 `npm run build`，会启动 Electron 并把数据写到临时目录）
-  覆盖新建/编辑/组合/图层/页面/素材/字体/预览/导出/导入/恶意 JSON 等 28 个步骤
+- **后端单测**：`cd src-tauri && cargo test --lib` 覆盖工作区路径防穿越、原子读写、AI 配置读写、密钥 `env:` 解析、5 大协议请求体构造、BFL 轮询状态判定与 OpenAI/MiniMax 响应解析
+- **前端检查**：`npm run typecheck`、`npm run build`
 
 ---
 
-## 八、桌面打包
+## 八、桌面打包（Tauri 2）
 
-页面用 hash 路由、资源用相对路径（`base: "./"`），所以 Electron 里可以直接 `loadFile` 或起本地服务加载 `dist/`。
-Windows 打包流程：`electron-builder --win --dir` → rcedit 写图标/版本 → `--prepackaged` 出安装包 + 便携版；
-`build.win.signAndEditExecutable` 已设为 `false`，避免在无管理员权限的机器上因 winCodeSign 符号链接失败。
+桌面端已从 Electron 迁移至 **Tauri 2（Rust + 系统 WebView2）**，打包产物大幅瘦身，开源干净版单文件 exe 约 **4 MB** 左右。
+- 配置位于 `src-tauri/tauri.conf.json`（`identifier: "com.h5studio.desktop"`，`csp` 允许 `blob:` 供预览页 iframe 运行）
+- 开发启动：`npm run tauri:dev`
+- 正式打包：`npm run tauri:build`（或 `npx tauri build --no-bundle` 仅输出单文件 `src-tauri/target/release/h5_anim_studio.exe`）
+- `src-tauri/Cargo.toml` release profile 已启用 `opt-level = "s"`、`lto = true`、`codegen-units = 1`、`panic = "abort"`、`strip = true`
 
 ---
 
